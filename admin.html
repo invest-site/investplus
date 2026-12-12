@@ -51,6 +51,7 @@
             <button id="tabDeposits" onclick="switchTab('deposits')" class="tab-btn tab-active py-2 px-4 rounded-lg text-sm whitespace-nowrap">Dépôts</button>
             <button id="tabWithdrawals" onclick="switchTab('withdrawals')" class="tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap">Retraits</button>
             <button id="tabProducts" onclick="switchTab('products')" class="tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap">Produits</button>
+            <button id="tabUsers" onclick="switchTab('users')" class="tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap">Membres</button>
         </div>
 
         <!-- Section Dépôts -->
@@ -77,6 +78,11 @@
             <h3 class="font-bold mt-4">Produits existants</h3>
             <div id="productsList" class="flex flex-col gap-3"></div>
         </div>
+
+        <!-- Section Membres -->
+        <div id="userSection" class="hidden flex-col gap-3">
+            <div id="usersList" class="flex flex-col gap-3"></div>
+        </div>
     </div>
 
     <script>
@@ -96,6 +102,7 @@
             await loadDeposits();
             await loadWithdrawals();
             await loadProducts();
+            await loadUsers();
 
             document.getElementById("productForm").addEventListener("submit", async (e) => {
                 e.preventDefault();
@@ -126,7 +133,7 @@
         });
 
         function switchTab(tab) {
-            ['deposits', 'withdrawals', 'products'].forEach(t => {
+            ['deposits', 'withdrawals', 'products', 'users'].forEach(t => {
                 document.getElementById(`tab${t.charAt(0).toUpperCase() + t.slice(1)}`).className = "tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap";
                 const section = document.getElementById(`${t.slice(0, -1)}Section`);
                 if (section) section.classList.add("hidden");
@@ -140,7 +147,6 @@
             }
         }
 
-        // ---- FONCTION UTILITAIRE POUR CRÉER UNE NOTIFICATION ----
         async function createNotification(userId, title, message, type) {
             await window.supabaseClient.from('notifications').insert([{
                 user_id: userId, title: title, message: message, type: type
@@ -274,6 +280,42 @@
             await window.supabaseClient.from('financial_products').update({ is_active: false }).eq('id', id);
             await loadProducts();
         };
+
+        // ---- MEMBRES ----
+        async function loadUsers() {
+            const list = document.getElementById("usersList");
+            // On récupère les profils (qui contiennent déjà les infos de base)
+            const { data: profiles, error } = await window.supabaseClient.from('profiles').select('*').order('created_at', { ascending: false });
+
+            if (error) { list.innerHTML = `<p class="text-red-500">Erreur : ${error.message}</p>`; return; }
+            
+            list.innerHTML = "";
+            if (profiles.length === 0) {
+                list.innerHTML = `<div class="bg-secondary p-6 rounded-2xl border border-[#143D33] text-center"><p class="text-sm text-gray-400">Aucun membre.</p></div>`;
+                return;
+            }
+
+            profiles.forEach(profile => {
+                const date = new Date(profile.created_at).toLocaleDateString('fr-FR');
+                
+                const card = document.createElement("div");
+                card.className = "bg-secondary p-4 rounded-2xl border border-[#143D33]";
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <div>
+                            <p class="font-bold">${profile.full_name || 'Sans nom'}</p>
+                            <p class="text-xs text-gray-400">${profile.email}</p>
+                        </div>
+                        <span class="bg-emerald/20 text-emerald text-[10px] px-2 py-1 rounded font-mono">${profile.referral_code}</span>
+                    </div>
+                    <div class="flex justify-between items-center text-xs text-gray-500 mt-3 pt-3 border-t border-[#143D33]">
+                        <span>📞 ${profile.phone || 'N/A'}</span>
+                        <span>Inscrit le ${date}</span>
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+        }
     </script>
 </body>
 </html>
