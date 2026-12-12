@@ -17,7 +17,7 @@
         .border-custom { border-color: #143D33; }
     </style>
 </head>
-<body class="min-h-screen flex flex-col p-5 pt-8">
+<body class="min-h-screen flex flex-col p-5 pt-8 pb-24">
 
     <!-- En-tête -->
     <div class="flex justify-between items-center mb-8">
@@ -37,45 +37,101 @@
         <p class="text-gray-400 text-sm mb-1">Solde disponible</p>
         <h2 class="text-3xl font-bold mb-4">0 FCFA</h2>
         
-        <div class="flex gap-3 mt-6">
-            <a href="#" class="bg-emerald text-[#071A16] font-bold py-2.5 px-4 rounded-xl flex-1 text-center text-sm">
-                Déposer
+        <div class="flex gap-3 mt-6 relative z-10">
+            <!-- Bouton mis à jour vers deposit.html -->
+            <a href="deposit.html" class="bg-emerald text-[#071A16] font-bold py-2.5 px-4 rounded-xl flex-1 text-center text-sm flex items-center justify-center gap-1">
+                <i data-lucide="arrow-down-left" class="w-4 h-4"></i> Déposer
             </a>
-            <a href="#" class="bg-[#143D33] text-white font-medium py-2.5 px-4 rounded-xl flex-1 text-center text-sm">
-                Retirer
+            <!-- Bouton mis à jour vers withdraw.html (qui n'existe pas encore) -->
+            <a href="withdraw.html" class="bg-[#143D33] text-white font-medium py-2.5 px-4 rounded-xl flex-1 text-center text-sm flex items-center justify-center gap-1">
+                <i data-lucide="arrow-up-right" class="w-4 h-4"></i> Retirer
             </a>
         </div>
     </div>
 
     <!-- Activités récentes -->
     <div>
-        <h3 class="text-lg font-semibold mb-4">Activités récentes</h3>
-        <div class="bg-secondary p-5 rounded-2xl border border-[#143D33] text-center">
-            <div class="bg-[#143D33] w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-gray-400">
-                <i data-lucide="inbox" class="w-6 h-6"></i>
+        <div class="flex justify-between items-center mb-4">
+            <h3 class="text-lg font-semibold">Activités récentes</h3>
+            <a href="transactions.html" class="text-xs text-emerald">Voir tout</a>
+        </div>
+        
+        <div id="activityList" class="flex flex-col gap-3">
+            <!-- Les activités seront chargées par JS ici -->
+            <div class="bg-secondary p-5 rounded-2xl border border-[#143D33] text-center">
+                <div class="bg-[#143D33] w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-gray-400">
+                    <i data-lucide="loader-2" class="w-6 h-6 animate-spin"></i>
+                </div>
+                <p class="text-sm text-gray-400">Chargement de vos activités...</p>
             </div>
-            <p class="text-sm text-gray-400">Aucune activité pour le moment.</p>
-            <p class="text-xs text-gray-500 mt-1">Vos futures transactions apparaîtront ici.</p>
         </div>
     </div>
 
     <script>
         lucide.createIcons();
 
-        // Vérification de la session
         document.addEventListener("DOMContentLoaded", async () => {
+            // 1. Vérification de la session
             const { data: { session }, error } = await window.supabaseClient.auth.getSession();
-            
             if (!session) {
-                // Si pas connecté, retour à l'accueil
                 window.location.href = "index.html";
                 return;
             }
 
-            // Afficher le nom de l'utilisateur
             const user = session.user;
             const fullName = user.user_metadata?.full_name || "Membre";
             document.getElementById("userName").textContent = fullName;
+
+            // 2. Charger les 3 dernières demandes de dépôt pour les afficher dans les activités
+            const { data: deposits, error: dbError } = await window.supabaseClient
+                .from('deposit_requests')
+                .select('*')
+                .order('created_at', { ascending: false })
+                .limit(3);
+
+            const activityList = document.getElementById("activityList");
+            activityList.innerHTML = ""; // Vider le loader
+
+            if (dbError || !deposits || deposits.length === 0) {
+                activityList.innerHTML = `
+                    <div class="bg-secondary p-5 rounded-2xl border border-[#143D33] text-center">
+                        <div class="bg-[#143D33] w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-gray-400">
+                            <i data-lucide="inbox" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm text-gray-400">Aucune activité pour le moment.</p>
+                    </div>
+                `;
+            } else {
+                deposits.forEach(deposit => {
+                    let statusColor = "text-yellow-500";
+                    let statusText = "En attente";
+                    if (deposit.status === 'approved') { statusColor = "text-emerald"; statusText = "Validé"; }
+                    if (deposit.status === 'rejected') { statusColor = "text-red-500"; statusText = "Refusé"; }
+                    if (deposit.status === 'cancelled') { statusColor = "text-gray-500"; statusText = "Annulé"; }
+
+                    const date = new Date(deposit.created_at).toLocaleDateString('fr-FR');
+                    
+                    const item = document.createElement("div");
+                    item.className = "bg-secondary p-4 rounded-2xl border border-[#143D33] flex justify-between items-center";
+                    item.innerHTML = `
+                        <div class="flex items-center gap-3">
+                            <div class="bg-[#143D33] p-2 rounded-full text-white">
+                                <i data-lucide="arrow-down-left" class="w-4 h-4"></i>
+                            </div>
+                            <div>
+                                <p class="font-medium text-sm">Dépôt</p>
+                                <p class="text-xs text-gray-400">${date}</p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <p class="font-bold text-sm">${deposit.amount.toLocaleString('fr-FR')} F</p>
+                            <p class="text-xs ${statusColor}">${statusText}</p>
+                        </div>
+                    `;
+                    activityList.appendChild(item);
+                });
+            }
+            lucide.createIcons(); // Recharger les icônes pour les nouveaux éléments
         });
 
         // Déconnexion
