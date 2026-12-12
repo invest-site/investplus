@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tableau de bord | INVEST+</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #071A16; color: #FFFFFF; }
+        .bg-emerald { background-color: #00D68F; }
+        .text-emerald { color: #00D68F; }
+        .bg-secondary { background-color: #0B3027; }
+        .border-custom { border-color: #143D33; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-5 pt-8">
+
+    <!-- En-tête -->
+    <div class="flex justify-between items-center mb-8">
+        <div>
+            <p class="text-gray-400 text-sm">Bonjour,</p>
+            <h1 id="userName" class="text-xl font-bold">Membre INVEST+</h1>
+        </div>
+        <button id="logoutBtn" class="bg-[#143D33] p-2.5 rounded-full text-gray-400 hover:text-white">
+            <i data-lucide="log-out" class="w-5 h-5"></i>
+        </button>
+    </div>
+
+    <!-- Carte Portefeuille -->
+    <div class="bg-secondary rounded-3xl p-6 border border-[#143D33] shadow-xl relative overflow-hidden mb-6">
+        <div class="absolute -top-10 -right-10 w-32 h-32 bg-emerald opacity-10 blur-3xl rounded-full"></div>
+        
+        <p class="text-gray-400 text-sm mb-1">Solde disponible</p>
+        <h2 class="text-3xl font-bold mb-4">0 FCFA</h2>
+        
+        <div class="flex gap-3 mt-6">
+            <a href="#" class="bg-emerald text-[#071A16] font-bold py-2.5 px-4 rounded-xl flex-1 text-center text-sm">
+                Déposer
+            </a>
+            <a href="#" class="bg-[#143D33] text-white font-medium py-2.5 px-4 rounded-xl flex-1 text-center text-sm">
+                Retirer
+            </a>
+        </div>
+    </div>
+
+    <!-- Activités récentes -->
+    <div>
+        <h3 class="text-lg font-semibold mb-4">Activités récentes</h3>
+        <div class="bg-secondary p-5 rounded-2xl border border-[#143D33] text-center">
+            <div class="bg-[#143D33] w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-gray-400">
+                <i data-lucide="inbox" class="w-6 h-6"></i>
+            </div>
+            <p class="text-sm text-gray-400">Aucune activité pour le moment.</p>
+            <p class="text-xs text-gray-500 mt-1">Vos futures transactions apparaîtront ici.</p>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        // Vérification de la session
+        document.addEventListener("DOMContentLoaded", async () => {
+            const { data: { session }, error } = await window.supabaseClient.auth.getSession();
+            
+            if (!session) {
+                // Si pas connecté, retour à l'accueil
+                window.location.href = "index.html";
+                return;
+            }
+
+            // Afficher le nom de l'utilisateur
+            const user = session.user;
+            const fullName = user.user_metadata?.full_name || "Membre";
+            document.getElementById("userName").textContent = fullName;
+        });
+
+        // Déconnexion
+        document.getElementById("logoutBtn").addEventListener("click", async () => {
+            await window.supabaseClient.auth.signOut();
+            window.location.href = "index.html";
+        });
+    </script>
+</body>
+</html>
