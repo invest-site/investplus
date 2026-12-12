@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Administration | INVEST+</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #071A16; color: #FFFFFF; }
+        .bg-emerald { background-color: #00D68F; }
+        .text-emerald { color: #00D68F; }
+        .bg-secondary { background-color: #0B3027; }
+        .border-custom { border-color: #143D33; }
+    </style>
+</head>
+<body class="min-h-screen p-5 pt-8 pb-24">
+
+    <!-- En-tête -->
+    <div class="flex justify-between items-center mb-6">
+        <div>
+            <h1 class="text-xl font-bold">Espace Admin</h1>
+            <p class="text-gray-400 text-sm">Gestion des dépôts</p>
+        </div>
+        <a href="dashboard.html" class="bg-[#143D33] p-2.5 rounded-full text-gray-400 hover:text-white">
+            <i data-lucide="x" class="w-5 h-5"></i>
+        </a>
+    </div>
+
+    <!-- Message d'erreur (si pas admin) -->
+    <div id="accessDenied" class="hidden bg-red-900/50 border border-red-500 text-red-200 p-4 rounded-xl text-center">
+        <i data-lucide="shield-alert" class="w-8 h-8 mx-auto mb-2"></i>
+        <p class="font-bold">Accès refusé</p>
+        <p class="text-sm mt-1">Vous n'avez pas les droits d'administrateur.</p>
+    </div>
+
+    <!-- Contenu Admin -->
+    <div id="adminContent" class="hidden">
+        <div class="flex gap-2 mb-6 overflow-x-auto pb-2">
+            <button class="bg-emerald text-[#071A16] font-bold py-2 px-4 rounded-lg text-sm whitespace-nowrap">Dépôts en attente</button>
+            <button class="bg-[#143D33] text-white font-medium py-2 px-4 rounded-lg text-sm whitespace-nowrap">Retraits</button>
+            <button class="bg-[#143D33] text-white font-medium py-2 px-4 rounded-lg text-sm whitespace-nowrap">Membres</button>
+        </div>
+
+        <div id="depositList" class="flex flex-col gap-3">
+            <!-- Les dépôts seront chargés ici -->
+            <div class="text-center text-gray-400 py-10">
+                <i data-lucide="loader-2" class="w-8 h-8 mx-auto mb-2 animate-spin"></i>
+                <p>Chargement des demandes...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            // 1. Vérifier la session
+            const { data: { session } } = await window.supabaseClient.auth.getSession();
+            if (!session) {
+                window.location.href = "login.html";
+                return;
+            }
+
+            // 2. Vérifier le rôle (app_metadata)
+            const role = session.user.app_metadata?.role;
+            if (role !== 'admin') {
+                document.getElementById("accessDenied").classList.remove("hidden");
+                return;
+            }
+
+            // 3. Afficher le contenu admin
+            document.getElementById("adminContent").classList.remove("hidden");
+
+            // 4. Charger les dépôts en attente
+            await loadDeposits();
+        });
+
+        async function loadDeposits() {
+            const list = document.getElementById("depositList");
+            
+            // On récupère les dépôts ET les infos de l'utilisateur associé
+            // Note: Pour l'instant, on ne peut pas joindre la table auth.users directement.
+            // On affiche l'ID utilisateur en attendant une table 'profiles' en Phase 4.
+            const { data: deposits, error } = await window.supabaseClient
+                .from('deposit_requests')
+                .select('*')
+                .eq('status', 'pending')
+                .order('created_at', { ascending: true });
+
+            if (error) {
+                list.innerHTML = `<p class="text-red-500 text-center">Erreur : ${error.message}</p>`;
+                return;
+            }
+
+            if (deposits.length === 0) {
+                list.innerHTML = `
+                    <div class="bg-secondary p-6 rounded-2xl border border-[#143D33] text-center">
+                        <div class="bg-[#143D33] w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-gray-400">
+                            <i data-lucide="check-circle" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm text-gray-400">Aucun dépôt en attente.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            list.innerHTML = "";
+            deposits.forEach(dep => {
+                const date = new Date(dep.created_at).toLocaleDateString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+                const userIdShort = dep.user_id.substring(0, 8) + "...";
+
+                const card = document.createElement("div");
+                card.className = "bg-secondary p-4 rounded-2xl border border-[#143D33]";
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-3">
+                        <div>
+                            <p class="font-bold text-lg text-emerald">${dep.amount.toLocaleString('fr-FR')} F</p>
+                            <p class="text-xs text-gray-400">Utilisateur : ${userIdShort}</p>
+                        </div>
+                        <span class="bg-yellow-500/20 text-yellow-500 text-xs px-2 py-1 rounded">En attente</span>
+                    </div>
+                    <div class="bg-[#071A16] p-3 rounded-xl mb-4">
+                        <p class="text-xs text-gray-400 mb-1">Référence de transaction :</p>
+                        <p class="font-mono text-sm">${dep.transaction_reference}</p>
+                        <p class="text-xs text-gray-500 mt-2">Reçu le : ${date}</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="updateStatus('${dep.id}', 'approved')" class="bg-emerald text-[#071A16] font-bold py-2 rounded-lg flex-1 text-sm">
+                            Approuver
+                        </button>
+                        <button onclick="updateStatus('${dep.id}', 'rejected')" class="bg-red-500/20 text-red-500 font-bold py-2 rounded-lg flex-1 text-sm">
+                            Refuser
+                        </button>
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+            lucide.createIcons();
+        }
+
+        // Fonction pour approuver ou refuser
+        window.updateStatus = async (id, newStatus) => {
+            if (!confirm(`Voulez-vous vraiment marquer ce dépôt comme "${newStatus === 'approved' ? 'Approuvé' : 'Refusé'}" ?`)) return;
+
+            const { error } = await window.supabaseClient
+                .from('deposit_requests')
+                .update({ status: newStatus })
+                .eq('id', id);
+
+            if (error) {
+                alert("Erreur lors de la mise à jour : " + error.message);
+            } else {
+                alert("Dépôt mis à jour avec succès !");
+                await loadDeposits(); // Recharger la liste
+            }
+        };
+    </script>
+</body>
+</html>
