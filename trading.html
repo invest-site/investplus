@@ -161,13 +161,12 @@
         const canvas = document.getElementById('chartCanvas');
         const ctx = canvas.getContext('2d');
 
-        // On charge tout au démarrage
         document.addEventListener("DOMContentLoaded", async () => {
             const { data: { session } } = await window.supabaseClient.auth.getSession();
             if (!session) { window.location.href = "login.html"; return; }
             currentSession = session;
 
-            // 1. Charger le solde AVANT tout
+            // 1. Charger le solde AVANT d'afficher quoi que ce soit
             await loadBalance();
             
             // 2. Charger les paris existants
@@ -181,12 +180,33 @@
             }, 100);
 
             document.getElementById("betAmount").addEventListener("input", (e) => {
-                const bet = parseInt(e.target.value) || 0;
-                document.getElementById("expectedGain").textContent = `+${Math.floor(bet * 0.86).toLocaleString('fr-FR')}`;
+                let val = parseInt(e.target.value) || 0;
+                if (val > 100000) { e.target.value = 100000; val = 100000; }
+                document.getElementById("expectedGain").textContent = `+${Math.floor(val * 0.86).toLocaleString('fr-FR')}`;
             });
         });
 
-        // --- CHARGEMENT DES PARIS DEPUIS LA BASE ---
+        async function loadBalance() {
+            const { data: transactions, error } = await window.supabaseClient
+                .from('ledger_transactions')
+                .select('amount, transaction_type')
+                .eq('status', 'completed');
+
+            if (error) {
+                console.error("Erreur de chargement du solde :", error);
+                return;
+            }
+
+            realBalance = 0;
+            if (transactions) {
+                transactions.forEach(tx => {
+                    if (tx.transaction_type === 'deposit' || tx.transaction_type === 'profit') realBalance += Number(tx.amount);
+                    if (tx.transaction_type === 'withdrawal') realBalance -= Number(tx.amount);
+                });
+            }
+            document.getElementById("realBalanceDisplay").textContent = `${realBalance.toLocaleString('fr-FR')} FCFA`;
+        }
+
         async function loadActiveBetsFromDB() {
             const { data: dbBets, error } = await window.supabaseClient
                 .from('active_trades')
@@ -196,15 +216,10 @@
 
             if (dbBets) {
                 activeBets = dbBets.map(bet => {
-                    // On calcule le temps écoulé depuis la création du pari
                     const createdTime = new Date(bet.created_at).getTime();
                     const now = Date.now();
-                    const elapsedSeconds = Math.floor((now - createdTime) / 1000);
-                    
-                    // Le pari se termine à : temps de création + durée
                     const resolveAt = createdTime + (bet.duration_seconds * 1000);
                     
-                    // Si le pari est déjà terminé côté temps, on le résout immédiatement
                     if (now >= resolveAt) {
                         resolveBetPersisted(bet);
                     }
@@ -223,17 +238,13 @@
             }
         }
 
-        // --- RESOLUTION D'UN PARI EN BASE (SI ON ACTUALISE) ---
         async function resolveBetPersisted(bet) {
-            // Pour être juste, on compare le prix d'entrée au prix actuel simulé
-            // Mais pour l'exactitude, on se base sur le prix actuel affiché sur le graphique
             const finalPrice = currentPrice; 
             const isWinner = (bet.direction === 'higher' && finalPrice > bet.entry_price) ||
                              (bet.direction === 'lower' && finalPrice < bet.entry_price);
 
             const status = isWinner ? 'won' : 'lost';
             
-            // Mettre à jour la base
             await window.supabaseClient.from('active_trades').update({
                 status: status,
                 exit_price: finalPrice,
@@ -248,18 +259,6 @@
                 await window.supabaseClient.from('ledger_transactions').insert([{
                     user_id: currentSession.user.id, transaction_type: 'profit', amount: gain, status: 'completed', description: 'Gain trading'
                 }]);
-
-                const toast = document.createElement("div");
-                toast.className = "fixed top-20 left-1/2 transform -translate-x-1/2 bg-profit text-white px-4 py-2 rounded-lg z-50 shadow-lg font-bold text-sm";
-                toast.textContent = `🎉 Gagné +${gain.toLocaleString('fr-FR')} FCFA !`;
-                document.body.appendChild(toast);
-                setTimeout(() => toast.remove(), 3000);
-            } else {
-                const toast = document.createElement("div");
-                toast.className = "fixed top-20 left-1/2 transform -translate-x-1/2 bg-loss text-white px-4 py-2 rounded-lg z-50 shadow-lg font-bold text-sm";
-                toast.textContent = `❌ Perdu -${bet.amount.toLocaleString('fr-FR')} FCFA`;
-                document.body.appendChild(toast);
-                setTimeout(() => toast.remove(), 3000);
             }
         }
 
@@ -438,7 +437,6 @@
                 user_id: currentSession.user.id, transaction_type: 'withdrawal', amount: betAmount, status: 'completed', description: 'Mise trading'
             }]);
 
-            // Enregistrer dans la base
             const { data: insertedBet, error } = await window.supabaseClient.from('active_trades').insert([{
                 user_id: currentSession.user.id,
                 asset_name: currentAsset.name,
@@ -453,7 +451,6 @@
                 return;
             }
 
-            // Ajouter à l'interface
             activeBets.push({
                 id: insertedBet.id,
                 direction: direction,
@@ -483,13 +480,11 @@
             const now = Date.now();
             const betsToResolve = activeBets.filter(b => now >= b.resolveAt);
 
-            // Résoudre les paris terminés
             betsToResolve.forEach(async (bet) => {
                 activeBets = activeBets.filter(b => b.id !== bet.id);
                 await resolveBet(bet);
             });
 
-            // Afficher les paris en cours
             activeBets.forEach(bet => {
                 const timeLeft = Math.max(0, Math.ceil((bet.resolveAt - now) / 1000));
                 
@@ -552,22 +547,6 @@
 
             drawChart();
             updateActiveBetsUI();
-        }
-
-        async function loadBalance() {
-            const { data: transactions } = await window.supabaseClient
-                .from('ledger_transactions')
-                .select('amount, transaction_type')
-                .eq('status', 'completed');
-
-            realBalance = 0;
-            if (transactions) {
-                transactions.forEach(tx => {
-                    if (tx.transaction_type === 'deposit' || tx.transaction_type === 'profit') realBalance += Number(tx.amount);
-                    if (tx.transaction_type === 'withdrawal') realBalance -= Number(tx.amount);
-                });
-            }
-            document.getElementById("realBalanceDisplay").textContent = `${realBalance.toLocaleString('fr-FR')} FCFA`;
         }
     </script>
 </body>
