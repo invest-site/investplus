@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --invest-dark: #071A16;
+  --invest-emerald: #00D68F;
+  --invest-light: #F4FAF8;
+}
+
+body {
+  background-color: var(--invest-light);
+  color: var(--invest-dark);
+  font-family: system-ui, -apple-system, sans-serif;
+}
