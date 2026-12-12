@@ -2,42 +2,121 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>INVEST+ | Gestion de portefeuille</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
     <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
         body {
-            background-color: #F4FAF8;
-            color: #071A16;
-            font-family: system-ui, -apple-system, sans-serif;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            margin: 0;
-            text-align: center;
+            font-family: 'Inter', sans-serif;
+            background-color: #071A16; /* Vert profond */
+            color: #FFFFFF;
+            -webkit-tap-highlight-color: transparent;
         }
-        .container {
-            padding: 20px;
-            max-width: 400px;
-        }
-        h1 {
-            font-size: 3rem;
-            margin-bottom: 10px;
-        }
-        .plus {
-            color: #00D68F;
-        }
-        p {
-            color: #8A9B96;
-            font-size: 1.1rem;
+        .bg-emerald { background-color: #00D68F; }
+        .text-emerald { color: #00D68F; }
+        .bg-secondary { background-color: #0B3027; }
+        .text-gray-custom { color: #8A9B96; }
+        
+        /* Animation d'apparition */
+        .fade-in { animation: fadeIn 0.8s ease-in-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
         }
     </style>
 </head>
-<body>
-    <div class="container">
-        <h1>INVEST<span class="plus">+</span></h1>
-        <p>Bienvenue sur la plateforme.</p>
-        <p style="font-size: 0.9rem;">Phase 1 : Configuration statique réussie.</p>
-    </div>
+<body class="min-h-screen flex flex-col fade-in">
+
+    <!-- Barre de navigation mobile -->
+    <nav class="flex justify-between items-center p-5 pt-8">
+        <div class="flex items-center gap-2">
+            <div class="bg-emerald p-1.5 rounded-lg flex items-center justify-center">
+                <i data-lucide="trending-up" class="w-5 h-5 text-[#071A16]"></i>
+            </div>
+            <span class="text-xl font-bold tracking-tight">INVEST<span class="text-emerald">+</span></span>
+        </div>
+        <button class="text-gray-custom hover:text-white">
+            <i data-lucide="menu" class="w-6 h-6"></i>
+        </button>
+    </nav>
+
+    <!-- Section Héro (Titre principal) -->
+    <main class="flex-1 px-5 mt-6">
+        <div class="bg-secondary rounded-3xl p-6 border border-[#143D33] shadow-2xl relative overflow-hidden">
+            <!-- Effet de lumière en fond -->
+            <div class="absolute -top-10 -right-10 w-32 h-32 bg-emerald opacity-20 blur-3xl rounded-full"></div>
+            
+            <h1 class="text-3xl font-bold leading-tight mb-3 relative z-10">
+                Donnez une nouvelle dimension à votre <span class="text-emerald">gestion financière.</span>
+            </h1>
+            <p class="text-gray-custom text-sm mb-6 relative z-10">
+                Suivez votre portefeuille, consultez vos opérations et gardez le contrôle de votre activité financière depuis une seule application.
+            </p>
+            
+            <div class="flex flex-col gap-3 relative z-10">
+                <a href="#" class="bg-emerald text-[#071A16] font-bold py-3.5 rounded-xl text-center flex items-center justify-center gap-2">
+                    Créer un compte <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </a>
+                <a href="#" class="bg-transparent border border-[#143D33] text-white font-medium py-3.5 rounded-xl text-center">
+                    Se connecter
+                </a>
+            </div>
+        </div>
+
+        <!-- Section "Fonctionnement" rapide -->
+        <div class="mt-8">
+            <h2 class="text-lg font-semibold mb-4">Comment ça marche ?</h2>
+            
+            <div class="flex flex-col gap-3">
+                <!-- Étape 1 -->
+                <div class="bg-secondary p-4 rounded-2xl flex items-center gap-4 border border-[#143D33]">
+                    <div class="bg-[#143D33] p-2.5 rounded-xl text-emerald">
+                        <i data-lucide="user-plus" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-medium text-sm">1. Créez votre compte</h3>
+                        <p class="text-xs text-gray-custom mt-0.5">Inscription sécurisée en quelques secondes.</p>
+                    </div>
+                </div>
+
+                <!-- Étape 2 -->
+                <div class="bg-secondary p-4 rounded-2xl flex items-center gap-4 border border-[#143D33]">
+                    <div class="bg-[#143D33] p-2.5 rounded-xl text-emerald">
+                        <i data-lucide="wallet" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-medium text-sm">2. Effectuez un dépôt</h3>
+                        <p class="text-xs text-gray-custom mt-0.5">Choisissez votre formule d'investissement.</p>
+                    </div>
+                </div>
+
+                <!-- Étape 3 -->
+                <div class="bg-secondary p-4 rounded-2xl flex items-center gap-4 border border-[#143D33]">
+                    <div class="bg-[#143D33] p-2.5 rounded-xl text-emerald">
+                        <i data-lucide="line-chart" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-medium text-sm">3. Suivez votre portefeuille</h3>
+                        <p class="text-xs text-gray-custom mt-0.5">Consultez vos gains et vos opérations.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Pied de page -->
+    <footer class="p-6 mt-8 text-center border-t border-[#143D33]">
+        <p class="text-xs text-gray-custom">
+            &copy; 2024 INVEST+. Tous droits réservés.<br>
+            Les performances passées ne garantissent pas les performances futures.
+        </p>
+    </footer>
+
+    <!-- Initialisation des icônes -->
+    <script>
+        lucide.createIcons();
+    </script>
 </body>
 </html>
