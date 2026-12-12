@@ -43,21 +43,25 @@
         .flash-up { animation: flash-green 0.3s; }
         .flash-down { animation: flash-red 0.3s; }
 
-        /* Style pour les boutons de temps */
         .time-btn.active { background-color: #00C853; color: #0B1220; font-weight: bold; border-color: #00C853; }
+        
+        /* Style pour la barre de paires */
+        .pair-btn { transition: all 0.2s; border-bottom: 2px solid transparent; }
+        .pair-btn.active { color: #00C853; border-bottom-color: #00C853; font-weight: bold; }
     </style>
 </head>
 <body class="h-screen flex flex-col">
 
+    <!-- En-tête -->
     <div class="bg-panel p-3 flex justify-between items-center shadow-lg z-10 flex-shrink-0 border-b border-[#1F2A3F]">
         <div class="flex items-center gap-3">
             <a href="dashboard.html" class="text-gray-400 hover:text-white">
                 <i data-lucide="chevron-left" class="w-6 h-6"></i>
             </a>
             <div class="flex items-center gap-2">
-                <div class="w-6 h-6 rounded-full bg-blue-500 flex items-center justify-center text-[10px]">🇪🇺</div>
+                <div id="pairFlag" class="w-6 h-6 rounded-full bg-blue-500 flex items-center justify-center text-[10px]">🇪🇺</div>
                 <div>
-                    <h1 class="text-sm font-bold leading-tight">EUR/USD <span class="text-[10px] text-gray-400 font-normal">(OTC)</span></h1>
+                    <h1 class="text-sm font-bold leading-tight"><span id="pairName">EUR/USD</span> <span class="text-[10px] text-gray-400 font-normal">(OTC)</span></h1>
                     <p class="text-[10px] text-gray-400">Blitz</p>
                 </div>
             </div>
@@ -66,6 +70,15 @@
             <p class="text-[10px] text-gray-400">Solde (Jetons)</p>
             <p id="paperBalanceDisplay" class="text-profit font-bold text-lg leading-tight">10 000</p>
         </div>
+    </div>
+
+    <!-- Barre de sélection des paires -->
+    <div class="bg-panel flex overflow-x-auto border-b border-[#1F2A3F] flex-shrink-0 hide-scrollbar">
+        <button onclick="changePair('EUR/USD', 1.0780, '🇪🇺')" id="pairEURUSD" class="pair-btn active px-4 py-2 text-xs text-gray-400 whitespace-nowrap">EUR/USD</button>
+        <button onclick="changePair('GBP/USD', 1.2650, '🇬🇧')" id="pairGBPUSD" class="pair-btn px-4 py-2 text-xs text-gray-400 whitespace-nowrap">GBP/USD</button>
+        <button onclick="changePair('USD/JPY', 149.50, '🇯🇵')" id="pairUSDJPY" class="pair-btn px-4 py-2 text-xs text-gray-400 whitespace-nowrap">USD/JPY</button>
+        <button onclick="changePair('USD/CHF', 0.8850, '🇨🇭')" id="pairUSDCHF" class="pair-btn px-4 py-2 text-xs text-gray-400 whitespace-nowrap">USD/CHF</button>
+        <button onclick="changePair('BTC/USD', 65000, '₿')" id="pairBTCUSD" class="pair-btn px-4 py-2 text-xs text-gray-400 whitespace-nowrap">BTC/USD</button>
     </div>
 
     <!-- Graphique -->
@@ -113,7 +126,7 @@
             </button>
         </div>
 
-        <!-- Paris en cours (affichage dynamique) -->
+        <!-- Paris en cours -->
         <div id="activeBetsContainer" class="mb-6 hidden">
             <h3 class="font-bold text-sm mb-2 text-white">Paris en cours</h3>
             <div id="activeBetsList" class="flex flex-col gap-2"></div>
@@ -153,9 +166,10 @@
         let currentPrice = 1.0780;
         let betDuration = 30;
         let candles = [];
-        
-        // Tableau pour stocker les paris multiples en cours
         let activeBets = [];
+        
+        // Configuration des actifs
+        let currentAsset = { name: 'EUR/USD', basePrice: 1.0780, volatility: 0.0003, precision: 4 };
 
         const canvas = document.getElementById('chartCanvas');
         const ctx = canvas.getContext('2d');
@@ -174,13 +188,11 @@
                 startMarketSimulation();
             }, 100);
 
-            // Mettre à jour le gain attendu
             document.getElementById("betAmount").addEventListener("input", (e) => {
                 const bet = parseInt(e.target.value) || 0;
                 document.getElementById("expectedGain").textContent = `+${Math.floor(bet * 0.86)}`;
             });
 
-            // Conversion
             document.getElementById("conversionForm").addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const tokens = parseInt(document.getElementById("convertAmount").value);
@@ -208,6 +220,38 @@
             });
         });
 
+        // --- CHANGEMENT D'ACTIF ---
+        function changePair(name, basePrice, flag) {
+            // Mettre à jour les boutons actifs
+            document.querySelectorAll('.pair-btn').forEach(btn => btn.classList.remove('active'));
+            const btnId = 'pair' + name.replace('/', '').replace('$', '');
+            const activeBtn = document.getElementById(btnId);
+            if (activeBtn) activeBtn.classList.add('active');
+
+            // Mettre à jour l'en-tête
+            document.getElementById('pairName').textContent = name;
+            document.getElementById('pairFlag').textContent = flag;
+
+            // Définir la volatilité et la précision selon l'actif
+            let volatility = 0.0003;
+            let precision = 4;
+            if (name === 'USD/JPY') { volatility = 0.05; precision = 2; }
+            if (name === 'USD/CHF') { volatility = 0.0004; precision = 4; }
+            if (name === 'BTC/USD') { volatility = 15.0; precision = 1; }
+            if (name === 'GBP/USD') { volatility = 0.0004; precision = 4; }
+
+            currentAsset = { name, basePrice, volatility, precision };
+            currentPrice = basePrice;
+            
+            // Réinitialiser le graphique
+            candles = [];
+            activeBets = []; // On annule les paris en cours si on change d'actif
+            updateActiveBetsUI();
+            
+            generateCandles();
+            drawChart();
+        }
+
         function setupCanvas() {
             const wrapper = canvas.parentElement;
             canvas.width = wrapper.clientWidth;
@@ -220,16 +264,17 @@
         }
 
         function generateCandles() {
-            let base = 1.0780;
+            let base = currentAsset.basePrice;
             for (let i = 0; i < 40; i++) {
                 const open = base;
-                const close = open + (Math.random() - 0.5) * 0.0004;
-                const high = Math.max(open, close) + Math.random() * 0.0001;
-                const low = Math.min(open, close) - Math.random() * 0.0001;
+                const close = open + (Math.random() - 0.5) * currentAsset.volatility;
+                const high = Math.max(open, close) + Math.random() * (currentAsset.volatility / 3);
+                const low = Math.min(open, close) - Math.random() * (currentAsset.volatility / 3);
                 candles.push({ open, high, low, close });
                 base = close;
             }
             currentPrice = base;
+            document.getElementById("priceDisplay").textContent = currentPrice.toFixed(currentAsset.precision);
             drawChart();
         }
 
@@ -239,7 +284,6 @@
             ctx.fillStyle = '#0B1220';
             ctx.fillRect(0, 0, w, h);
 
-            // Grille
             ctx.strokeStyle = '#1F2A3F';
             ctx.lineWidth = 1;
             for (let i = 1; i < 4; i++) {
@@ -254,7 +298,7 @@
                 if (c.low < min) min = c.low;
                 if (c.high > max) max = c.high;
             });
-            const padding = (max - min) * 0.15 || 0.0001;
+            const padding = (max - min) * 0.15 || (currentAsset.volatility * 2);
             min -= padding; max += padding;
 
             const visibleCandles = candles.slice(-25);
@@ -281,25 +325,20 @@
                 ctx.fillRect(x - bw / 2, top, bw, height);
             });
 
-            // Ligne du prix actuel
             const currentY = h - ((currentPrice - min) / (max - min)) * h;
             ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
             ctx.setLineDash([5, 5]);
             ctx.beginPath(); ctx.moveTo(0, currentY); ctx.lineTo(w, currentY); ctx.stroke();
             ctx.setLineDash([]);
 
-            // LIGNES DE POSITION (Pour chaque pari en cours)
             activeBets.forEach(bet => {
                 const betY = h - ((bet.entryPrice - min) / (max - min)) * h;
-                
-                // Couleur selon le sens du pari
                 ctx.strokeStyle = bet.direction === 'higher' ? 'rgba(0, 200, 83, 0.8)' : 'rgba(255, 61, 0, 0.8)';
                 ctx.lineWidth = 1.5;
                 ctx.setLineDash([4, 4]);
                 ctx.beginPath(); ctx.moveTo(0, betY); ctx.lineTo(w, betY); ctx.stroke();
                 ctx.setLineDash([]);
 
-                // Petit badge sur la ligne
                 ctx.fillStyle = bet.direction === 'higher' ? '#00C853' : '#FF3D00';
                 ctx.fillRect(w - 60, betY - 8, 60, 16);
                 ctx.fillStyle = '#FFFFFF';
@@ -311,11 +350,11 @@
 
         function startMarketSimulation() {
             setInterval(() => {
-                const movement = (Math.random() - 0.5) * 0.0003;
+                const movement = (Math.random() - 0.5) * currentAsset.volatility;
                 const newPrice = currentPrice + movement;
                 
                 const priceEl = document.getElementById("priceDisplay");
-                priceEl.textContent = newPrice.toFixed(4);
+                priceEl.textContent = newPrice.toFixed(currentAsset.precision);
                 priceEl.className = `text-sm font-mono font-bold ${movement > 0 ? 'flash-up' : 'flash-down'}`;
                 
                 const last = candles[candles.length - 1];
@@ -330,8 +369,6 @@
                 
                 currentPrice = newPrice;
                 drawChart();
-
-                // Mettre à jour l'affichage du temps des paris en cours
                 updateActiveBetsUI();
             }, 400);
         }
@@ -358,23 +395,19 @@
             if (betAmount > balance) { alert("Fonds insuffisants."); return; }
             if (betAmount < 10) { alert("Mise minimum : 10 jetons."); return; }
 
-            // Déduire la mise
             await updateBalance(-betAmount);
 
-            // Créer le pari
             const bet = {
-                id: Date.now(), // Identifiant unique
+                id: Date.now(),
                 direction: direction,
                 amount: betAmount,
                 entryPrice: currentPrice,
                 duration: betDuration,
-                startTime: Date.now(),
-                resolveAt: Date.now() + (betDuration * 1000)
+                resolveAt: Date.now() + (betDuration * 1000),
+                asset: currentAsset.name
             };
 
             activeBets.push(bet);
-            
-            // Redessiner le graphique pour afficher la nouvelle ligne
             drawChart();
             updateActiveBetsUI();
         }
@@ -391,19 +424,14 @@
             container.classList.remove("hidden");
             list.innerHTML = "";
 
-            // Vérifier si des paris sont terminés
             const now = Date.now();
             const betsToResolve = activeBets.filter(b => now >= b.resolveAt);
 
             betsToResolve.forEach(async (bet) => {
-                // Retirer le pari du tableau
                 activeBets = activeBets.filter(b => b.id !== bet.id);
-                
-                // Résoudre
                 await resolveBet(bet);
             });
 
-            // Afficher les paris encore en cours
             activeBets.forEach(bet => {
                 const timeLeft = Math.max(0, Math.ceil((bet.resolveAt - now) / 1000));
                 
@@ -416,7 +444,7 @@
                         </div>
                         <div>
                             <p class="text-xs text-white font-bold">${bet.amount.toLocaleString('fr-FR')} jetons</p>
-                            <p class="text-[10px] text-gray-400">Entrée : ${bet.entryPrice.toFixed(4)}</p>
+                            <p class="text-[10px] text-gray-400">${bet.asset} • Entrée : ${bet.entryPrice.toFixed(currentAsset.precision)}</p>
                         </div>
                     </div>
                     <div class="text-right">
@@ -429,7 +457,6 @@
         }
 
         async function resolveBet(bet) {
-            // Le prix final est le prix actuel (ou le prix au moment de la résolution)
             const finalPrice = currentPrice;
             const isWinner = (bet.direction === 'higher' && finalPrice > bet.entryPrice) ||
                              (bet.direction === 'lower' && finalPrice < bet.entryPrice);
@@ -437,7 +464,6 @@
             if (isWinner) {
                 const gain = Math.floor(bet.amount * 1.86);
                 await updateBalance(gain);
-                // On affiche un message discret (sans alert bloquant)
                 const toast = document.createElement("div");
                 toast.className = "fixed top-20 left-1/2 transform -translate-x-1/2 bg-profit text-white px-4 py-2 rounded-lg z-50 shadow-lg font-bold text-sm";
                 toast.textContent = `🎉 Gagné +${gain.toLocaleString('fr-FR')} jetons !`;
@@ -451,7 +477,6 @@
                 setTimeout(() => toast.remove(), 3000);
             }
 
-            // Redessiner (pour enlever la ligne de ce pari)
             drawChart();
             updateActiveBetsUI();
         }
