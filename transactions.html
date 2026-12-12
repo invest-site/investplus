@@ -10,14 +10,29 @@
     <script src="supabase.js"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-        body { font-family: 'Inter', sans-serif; background-color: #071A16; color: #FFFFFF; }
+        body { font-family: 'Inter', sans-serif; background-color: #071A16; color: #FFFFFF; padding-bottom: 80px; }
         .bg-emerald { background-color: #00D68F; }
         .text-emerald { color: #00D68F; }
         .bg-secondary { background-color: #0B3027; }
         .border-custom { border-color: #143D33; }
+
+        /* Barre de navigation du bas */
+        .bottom-nav {
+            position: fixed; bottom: 0; left: 0; right: 0;
+            background-color: #0B3027; border-top: 1px solid #143D33;
+            display: flex; justify-content: space-around; align-items: center;
+            padding: 10px 0 20px 0; z-index: 50;
+        }
+        .nav-item {
+            display: flex; flex-direction: column; align-items: center;
+            color: #8A9B96; font-size: 10px; text-decoration: none;
+            gap: 4px; transition: color 0.2s;
+        }
+        .nav-item.active { color: #00D68F; }
+        .nav-item svg { width: 22px; height: 22px; }
     </style>
 </head>
-<body class="min-h-screen flex flex-col p-5 pt-8 pb-24">
+<body class="min-h-screen flex flex-col p-5 pt-8">
 
     <!-- En-tête -->
     <div class="flex items-center gap-4 mb-6">
@@ -41,6 +56,26 @@
             <p>Chargement de votre historique...</p>
         </div>
     </div>
+
+    <!-- BARRE DE NAVIGATION DU BAS -->
+    <nav class="bottom-nav">
+        <a href="dashboard.html" class="nav-item">
+            <i data-lucide="home"></i>
+            <span>Accueil</span>
+        </a>
+        <a href="markets.html" class="nav-item">
+            <i data-lucide="trending-up"></i>
+            <span>Marchés</span>
+        </a>
+        <a href="transactions.html" class="nav-item active">
+            <i data-lucide="history"></i>
+            <span>Historique</span>
+        </a>
+        <a href="profile.html" class="nav-item">
+            <i data-lucide="user"></i>
+            <span>Profil</span>
+        </a>
+    </nav>
 
     <script>
         lucide.createIcons();
