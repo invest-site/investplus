@@ -22,14 +22,12 @@
         }
         .input-style:focus { border-color: #00D68F; }
         
-        /* Style pour les cartes de sélection */
         .package-card { transition: all 0.2s; cursor: pointer; border: 2px solid #143D33; }
         .package-card.selected { border-color: #00D68F; background-color: rgba(0, 214, 143, 0.1); }
     </style>
 </head>
 <body class="min-h-screen flex flex-col p-5 pt-8 pb-24">
 
-    <!-- En-tête -->
     <div class="flex items-center gap-4 mb-6">
         <a href="dashboard.html" class="bg-[#143D33] p-2 rounded-full text-gray-400 hover:text-white">
             <i data-lucide="arrow-left" class="w-5 h-5"></i>
@@ -41,39 +39,30 @@
         Sélectionnez le montant de votre dépôt, effectuez le paiement via le lien fourni, puis saisissez votre référence de transaction.
     </p>
 
-    <!-- Formulaire -->
     <form id="depositForm" class="flex flex-col gap-6">
         
-        <!-- Choix du montant -->
         <div>
             <h2 class="text-sm font-semibold mb-3">1. Choisissez votre formule</h2>
-            <div class="grid grid-cols-2 gap-3" id="packagesGrid">
-                <!-- Les cartes seront générées par JS -->
-            </div>
+            <div class="grid grid-cols-2 gap-3" id="packagesGrid"></div>
             <input type="hidden" id="selectedAmount" required>
         </div>
 
-        <!-- Informations de paiement -->
         <div class="bg-secondary p-4 rounded-2xl border border-[#143D33]">
             <h2 class="text-sm font-semibold mb-2 flex items-center gap-2">
                 <i data-lucide="info" class="w-4 h-4 text-emerald"></i> Informations de paiement
             </h2>
-            <p class="text-xs text-gray-400 mb-3">
-                Veuillez effectuer le paiement sur le compte suivant :
-            </p>
+            <p class="text-xs text-gray-400 mb-3">Veuillez effectuer le paiement sur le compte suivant :</p>
             <div class="bg-[#071A16] p-3 rounded-xl text-sm font-mono text-emerald">
                 Mobile Money : +225 01 02 03 04 05
             </div>
         </div>
 
-        <!-- Référence de transaction -->
         <div>
             <h2 class="text-sm font-semibold mb-2">2. Référence de transaction</h2>
             <label class="text-xs text-gray-400 ml-1 mb-1 block">Saisissez le numéro de reçu ou la référence de votre paiement</label>
             <input type="text" id="txRef" class="input-style" placeholder="Ex: MP240812.1234.A56789" required>
         </div>
 
-        <!-- Bouton de soumission -->
         <button type="submit" id="submitBtn" class="bg-emerald text-[#071A16] font-bold py-4 rounded-xl w-full flex justify-center items-center mt-2">
             <span id="btnText">Soumettre ma demande</span>
             <i data-lucide="loader-2" id="loader" class="w-5 h-5 animate-spin hidden ml-2"></i>
@@ -86,7 +75,7 @@
     <script>
         lucide.createIcons();
 
-        // Liste des formules (conformes au cahier des charges)
+        // Liste des formules standard
         const packages = [
             { id: 'essentiel', name: 'Essentiel', amount: 3000 },
             { id: 'standard', name: 'Standard', amount: 5000 },
@@ -95,14 +84,15 @@
         ];
 
         document.addEventListener("DOMContentLoaded", async () => {
-            // 1. Vérifier si l'utilisateur est connecté
             const { data: { session } } = await window.supabaseClient.auth.getSession();
-            if (!session) {
-                window.location.href = "login.html";
-                return;
-            }
+            if (!session) { window.location.href = "login.html"; return; }
 
-            // 2. Générer les cartes de formules
+            // Récupérer les paramètres de l'URL (ex: deposit.html?product=Pack&amount=3000)
+            const urlParams = new URLSearchParams(window.location.search);
+            const productName = urlParams.get('product');
+            const amountFromUrl = urlParams.get('amount');
+
+            // Générer les cartes
             const grid = document.getElementById("packagesGrid");
             const amountInput = document.getElementById("selectedAmount");
 
@@ -114,16 +104,37 @@
                     <p class="text-lg font-bold">${pkg.amount.toLocaleString('fr-FR')} F</p>
                 `;
                 card.onclick = () => {
-                    // Retirer la sélection des autres
                     document.querySelectorAll('.package-card').forEach(c => c.classList.remove('selected'));
-                    // Ajouter la sélection sur celle-ci
                     card.classList.add('selected');
                     amountInput.value = pkg.amount;
                 };
                 grid.appendChild(card);
             });
 
-            // 3. Gérer la soumission du formulaire
+            // Si on vient de la page "Marchés", on pré-sélectionne la formule correspondante
+            if (productName && amountFromUrl) {
+                const matchingPkg = packages.find(p => p.amount == amountFromUrl);
+                if (matchingPkg) {
+                    // Sélectionner visuellement la carte
+                    const cards = document.querySelectorAll('.package-card');
+                    const index = packages.indexOf(matchingPkg);
+                    cards[index].classList.add('selected');
+                    amountInput.value = matchingPkg.amount;
+                } else {
+                    // Si le montant n'est pas dans les 4 formules (ex: produit personnalisé)
+                    // On ajoute une carte "Produit"
+                    const customCard = document.createElement("div");
+                    customCard.className = "package-card selected col-span-2 bg-secondary p-4 rounded-2xl text-center";
+                    customCard.innerHTML = `
+                        <p class="text-xs text-emerald mb-1">${productName}</p>
+                        <p class="text-lg font-bold">${parseInt(amountFromUrl).toLocaleString('fr-FR')} F</p>
+                    `;
+                    grid.appendChild(customCard);
+                    amountInput.value = amountFromUrl;
+                }
+            }
+
+            // Gérer la soumission
             const form = document.getElementById("depositForm");
             const submitBtn = document.getElementById("submitBtn");
             const btnText = document.getElementById("btnText");
@@ -149,24 +160,19 @@
                 btnText.textContent = "Envoi en cours...";
                 loader.classList.remove("hidden");
 
-                // Insertion dans Supabase
                 const { data, error } = await window.supabaseClient
                     .from('deposit_requests')
-                    .insert([
-                        { 
-                            user_id: session.user.id, 
-                            amount: amount, 
-                            transaction_reference: txRef 
-                        }
-                    ]);
+                    .insert([{ 
+                        user_id: session.user.id, 
+                        amount: amount, 
+                        transaction_reference: txRef 
+                    }]);
 
                 submitBtn.disabled = false;
                 btnText.textContent = "Soumettre ma demande";
                 loader.classList.add("hidden");
 
                 if (error) {
-                    console.error(error);
-                    // Gérer l'erreur de doublon (code 23505 pour unique violation)
                     if (error.code === '23505') {
                         errorMsg.textContent = "Cette référence de transaction a déjà été utilisée.";
                     } else {
@@ -174,13 +180,11 @@
                     }
                     errorMsg.classList.remove("hidden");
                 } else {
-                    // Succès
                     successMsg.textContent = "Demande soumise avec succès ! En attente de validation.";
                     successMsg.classList.remove("hidden");
                     form.reset();
                     document.querySelectorAll('.package-card').forEach(c => c.classList.remove('selected'));
                     
-                    // Redirection après 3 secondes
                     setTimeout(() => {
                         window.location.href = "dashboard.html";
                     }, 3000);
