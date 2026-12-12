@@ -15,6 +15,11 @@
         .text-emerald { color: #00D68F; }
         .bg-secondary { background-color: #0B3027; }
         .border-custom { border-color: #143D33; }
+        
+        /* Styles pour les onglets */
+        .tab-btn { transition: all 0.2s; }
+        .tab-active { background-color: #00D68F; color: #071A16; font-weight: bold; }
+        .tab-inactive { background-color: #143D33; color: white; }
     </style>
 </head>
 <body class="min-h-screen p-5 pt-8 pb-24">
@@ -22,7 +27,7 @@
     <div class="flex justify-between items-center mb-6">
         <div>
             <h1 class="text-xl font-bold">Espace Admin</h1>
-            <p class="text-gray-400 text-sm">Gestion des dépôts</p>
+            <p class="text-gray-400 text-sm">Gestion des opérations</p>
         </div>
         <a href="dashboard.html" class="bg-[#143D33] p-2.5 rounded-full text-gray-400 hover:text-white">
             <i data-lucide="x" class="w-5 h-5"></i>
@@ -36,16 +41,25 @@
     </div>
 
     <div id="adminContent" class="hidden">
+        <!-- Onglets -->
         <div class="flex gap-2 mb-6 overflow-x-auto pb-2">
-            <button class="bg-emerald text-[#071A16] font-bold py-2 px-4 rounded-lg text-sm whitespace-nowrap">Dépôts en attente</button>
-            <button class="bg-[#143D33] text-white font-medium py-2 px-4 rounded-lg text-sm whitespace-nowrap">Retraits</button>
-            <button class="bg-[#143D33] text-white font-medium py-2 px-4 rounded-lg text-sm whitespace-nowrap">Membres</button>
+            <button id="tabDeposits" onclick="switchTab('deposits')" class="tab-btn tab-active py-2 px-4 rounded-lg text-sm whitespace-nowrap">Dépôts</button>
+            <button id="tabWithdrawals" onclick="switchTab('withdrawals')" class="tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap">Retraits</button>
         </div>
 
-        <div id="depositList" class="flex flex-col gap-3">
+        <!-- Liste des dépôts -->
+        <div id="depositSection" class="flex flex-col gap-3">
             <div class="text-center text-gray-400 py-10">
                 <i data-lucide="loader-2" class="w-8 h-8 mx-auto mb-2 animate-spin"></i>
-                <p>Chargement des demandes...</p>
+                <p>Chargement...</p>
+            </div>
+        </div>
+
+        <!-- Liste des retraits (cachée par défaut) -->
+        <div id="withdrawalSection" class="hidden flex-col gap-3">
+            <div class="text-center text-gray-400 py-10">
+                <i data-lucide="loader-2" class="w-8 h-8 mx-auto mb-2 animate-spin"></i>
+                <p>Chargement...</p>
             </div>
         </div>
     </div>
@@ -68,10 +82,33 @@
 
             document.getElementById("adminContent").classList.remove("hidden");
             await loadDeposits();
+            await loadWithdrawals();
         });
 
+        // Système d'onglets
+        function switchTab(tab) {
+            const tabDeposits = document.getElementById("tabDeposits");
+            const tabWithdrawals = document.getElementById("tabWithdrawals");
+            const sectionDeposits = document.getElementById("depositSection");
+            const sectionWithdrawals = document.getElementById("withdrawalSection");
+
+            if (tab === 'deposits') {
+                tabDeposits.className = "tab-btn tab-active py-2 px-4 rounded-lg text-sm whitespace-nowrap";
+                tabWithdrawals.className = "tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap";
+                sectionDeposits.classList.remove("hidden");
+                sectionWithdrawals.classList.add("hidden");
+            } else {
+                tabWithdrawals.className = "tab-btn tab-active py-2 px-4 rounded-lg text-sm whitespace-nowrap";
+                tabDeposits.className = "tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap";
+                sectionWithdrawals.classList.remove("hidden");
+                sectionWithdrawals.classList.add("flex");
+                sectionDeposits.classList.add("hidden");
+            }
+        }
+
+        // ---- GESTION DES DÉPÔTS ----
         async function loadDeposits() {
-            const list = document.getElementById("depositList");
+            const list = document.getElementById("depositSection");
             
             const { data: deposits, error } = await window.supabaseClient
                 .from('deposit_requests')
@@ -108,22 +145,18 @@
                     <div class="flex justify-between items-start mb-3">
                         <div>
                             <p class="font-bold text-lg text-emerald">${dep.amount.toLocaleString('fr-FR')} F</p>
-                            <p class="text-xs text-gray-400">Utilisateur : ${userIdShort}</p>
+                            <p class="text-xs text-gray-400">Client : ${userIdShort}</p>
                         </div>
-                        <span class="bg-yellow-500/20 text-yellow-500 text-xs px-2 py-1 rounded">En attente</span>
+                        <span class="bg-yellow-500/20 text-yellow-500 text-xs px-2 py-1 rounded">Dépôt</span>
                     </div>
                     <div class="bg-[#071A16] p-3 rounded-xl mb-4">
-                        <p class="text-xs text-gray-400 mb-1">Référence de transaction :</p>
+                        <p class="text-xs text-gray-400 mb-1">Référence :</p>
                         <p class="font-mono text-sm">${dep.transaction_reference}</p>
-                        <p class="text-xs text-gray-500 mt-2">Reçu le : ${date}</p>
+                        <p class="text-xs text-gray-500 mt-2">Le : ${date}</p>
                     </div>
                     <div class="flex gap-2">
-                        <button onclick="updateStatus('${dep.id}', 'approved', '${dep.user_id}', ${dep.amount})" class="bg-emerald text-[#071A16] font-bold py-2 rounded-lg flex-1 text-sm">
-                            Approuver
-                        </button>
-                        <button onclick="updateStatus('${dep.id}', 'rejected')" class="bg-red-500/20 text-red-500 font-bold py-2 rounded-lg flex-1 text-sm">
-                            Refuser
-                        </button>
+                        <button onclick="approveDeposit('${dep.id}', '${dep.user_id}', ${dep.amount})" class="bg-emerald text-[#071A16] font-bold py-2 rounded-lg flex-1 text-sm">Approuver</button>
+                        <button onclick="rejectDeposit('${dep.id}')" class="bg-red-500/20 text-red-500 font-bold py-2 rounded-lg flex-1 text-sm">Refuser</button>
                     </div>
                 `;
                 list.appendChild(card);
@@ -131,44 +164,106 @@
             lucide.createIcons();
         }
 
-        // Fonction mise à jour pour créditer le journal comptable
-        window.updateStatus = async (id, newStatus, userId = null, amount = 0) => {
-            if (!confirm(`Voulez-vous vraiment marquer ce dépôt comme "${newStatus === 'approved' ? 'Approuvé' : 'Refusé'}" ?`)) return;
+        window.approveDeposit = async (id, userId, amount) => {
+            if (!confirm("Approuver ce dépôt et créditer le client ?")) return;
 
-            // 1. Mettre à jour le statut de la demande
-            const { error: updateError } = await window.supabaseClient
-                .from('deposit_requests')
-                .update({ status: newStatus })
-                .eq('id', id);
+            await window.supabaseClient.from('deposit_requests').update({ status: 'approved' }).eq('id', id);
+            
+            await window.supabaseClient.from('ledger_transactions').insert([{
+                user_id: userId, transaction_type: 'deposit', amount: amount,
+                status: 'completed', reference_id: id, description: 'Dépôt validé'
+            }]);
 
-            if (updateError) {
-                alert("Erreur lors de la mise à jour : " + updateError.message);
+            alert("Dépôt approuvé !");
+            await loadDeposits();
+        };
+
+        window.rejectDeposit = async (id) => {
+            if (!confirm("Refuser ce dépôt ?")) return;
+            await window.supabaseClient.from('deposit_requests').update({ status: 'rejected' }).eq('id', id);
+            await loadDeposits();
+        };
+
+        // ---- GESTION DES RETRAITS ----
+        async function loadWithdrawals() {
+            const list = document.getElementById("withdrawalSection");
+            
+            const { data: withdrawals, error } = await window.supabaseClient
+                .from('withdrawal_requests')
+                .select('*')
+                .eq('status', 'pending')
+                .order('created_at', { ascending: true });
+
+            if (error) {
+                list.innerHTML = `<p class="text-red-500 text-center">Erreur : ${error.message}</p>`;
                 return;
             }
 
-            // 2. Si approuvé, on ajoute l'écriture comptable
-            if (newStatus === 'approved' && userId) {
-                const { error: ledgerError } = await window.supabaseClient
-                    .from('ledger_transactions')
-                    .insert([{
-                        user_id: userId,
-                        transaction_type: 'deposit',
-                        amount: amount,
-                        status: 'completed',
-                        reference_id: id,
-                        description: 'Dépôt validé par administrateur'
-                    }]);
-
-                if (ledgerError) {
-                    alert("Le dépôt a été approuvé mais une erreur est survenue lors de l'enregistrement comptable : " + ledgerError.message);
-                } else {
-                    alert("Dépôt approuvé et portefeuille mis à jour avec succès !");
-                }
-            } else {
-                alert("Dépôt refusé.");
+            if (withdrawals.length === 0) {
+                list.innerHTML = `
+                    <div class="bg-secondary p-6 rounded-2xl border border-[#143D33] text-center">
+                        <div class="bg-[#143D33] w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-gray-400">
+                            <i data-lucide="check-circle" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm text-gray-400">Aucun retrait en attente.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
             }
 
-            await loadDeposits(); // Recharger la liste
+            list.innerHTML = "";
+            withdrawals.forEach(w => {
+                const date = new Date(w.created_at).toLocaleDateString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+                const userIdShort = w.user_id.substring(0, 8) + "...";
+
+                const card = document.createElement("div");
+                card.className = "bg-secondary p-4 rounded-2xl border border-[#143D33]";
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-3">
+                        <div>
+                            <p class="font-bold text-lg text-red-400">-${w.amount.toLocaleString('fr-FR')} F</p>
+                            <p class="text-xs text-gray-400">Client : ${userIdShort}</p>
+                        </div>
+                        <span class="bg-yellow-500/20 text-yellow-500 text-xs px-2 py-1 rounded">Retrait</span>
+                    </div>
+                    <div class="bg-[#071A16] p-3 rounded-xl mb-4 text-sm">
+                        <p class="text-xs text-gray-400 mb-1">Bénéficiaire :</p>
+                        <p class="font-medium">${w.beneficiary_name}</p>
+                        <p class="text-emerald font-mono mt-1">${w.beneficiary_number}</p>
+                        <p class="text-xs text-gray-400 mt-2">Via : ${w.payment_method}</p>
+                        <p class="text-xs text-gray-500 mt-1">Le : ${date}</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="payWithdrawal('${w.id}', '${w.user_id}', ${w.amount})" class="bg-emerald text-[#071A16] font-bold py-2 rounded-lg flex-1 text-sm">Marquer Payé</button>
+                        <button onclick="rejectWithdrawal('${w.id}')" class="bg-red-500/20 text-red-500 font-bold py-2 rounded-lg flex-1 text-sm">Refuser</button>
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+            lucide.createIcons();
+        }
+
+        window.payWithdrawal = async (id, userId, amount) => {
+            if (!confirm("Confirmez-vous avoir envoyé l'argent au bénéficiaire ? Le solde sera débité.")) return;
+
+            // 1. Mettre à jour le statut
+            await window.supabaseClient.from('withdrawal_requests').update({ status: 'paid', paid_at: new Date() }).eq('id', id);
+            
+            // 2. Créer la transaction de débit
+            await window.supabaseClient.from('ledger_transactions').insert([{
+                user_id: userId, transaction_type: 'withdrawal', amount: amount,
+                status: 'completed', reference_id: id, description: 'Retrait payé'
+            }]);
+
+            alert("Retrait marqué comme payé et solde débité !");
+            await loadWithdrawals();
+        };
+
+        window.rejectWithdrawal = async (id) => {
+            if (!confirm("Refuser ce retrait ?")) return;
+            await window.supabaseClient.from('withdrawal_requests').update({ status: 'rejected' }).eq('id', id);
+            await loadWithdrawals();
         };
     </script>
 </body>
