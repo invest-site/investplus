@@ -46,6 +46,9 @@
         .time-btn.active { background-color: #00C853; color: #0B1220; font-weight: bold; border-color: #00C853; }
         .pair-btn { transition: all 0.2s; border-bottom: 2px solid transparent; }
         .pair-btn.active { color: #00C853; border-bottom-color: #00C853; font-weight: bold; }
+        
+        /* Empêche la sélection de texte pendant le jeu */
+        * { user-select: none; }
     </style>
 </head>
 <body class="h-screen flex flex-col">
@@ -178,6 +181,7 @@
             });
         });
 
+        // --- CHANGEMENT DE PAIRE (SANS RAFRAICHIR LA PAGE) ---
         function changePair(name, basePrice, flag) {
             document.querySelectorAll('.pair-btn').forEach(btn => btn.classList.remove('active'));
             const btnId = 'pair' + name.replace('/', '').replace('$', '');
@@ -197,10 +201,9 @@
             currentAsset = { name, basePrice, volatility, precision };
             currentPrice = basePrice;
             
+            // On ne réinitialise PAS les paris en cours si on change de paire.
+            // Mais on vide les bougies et on en régénère.
             candles = [];
-            activeBets = []; 
-            updateActiveBetsUI();
-            
             generateCandles();
             drawChart();
         }
@@ -228,7 +231,6 @@
             }
             currentPrice = base;
             document.getElementById("priceDisplay").textContent = currentPrice.toFixed(currentAsset.precision);
-            drawChart();
         }
 
         function drawChart() {
@@ -336,7 +338,7 @@
             const input = document.getElementById("betAmount");
             let current = parseInt(input.value) || 0;
             let newVal = current + amount;
-            if (newVal < 500) newVal = 500; // Mise minimum 500 FCFA
+            if (newVal < 500) newVal = 500;
             input.value = newVal;
             input.dispatchEvent(new Event('input'));
         }
@@ -347,8 +349,13 @@
             if (betAmount > realBalance) { alert("Solde insuffisant."); return; }
             if (betAmount < 500) { alert("Mise minimum : 500 FCFA."); return; }
 
-            // Déduire la mise du solde réel
-            await updateBalance(-betAmount, 'Mise trading');
+            // Mise à jour du solde et journal comptable (sans recharger la page)
+            realBalance -= betAmount;
+            document.getElementById("realBalanceDisplay").textContent = `${realBalance.toLocaleString('fr-FR')} FCFA`;
+            
+            await window.supabaseClient.from('ledger_transactions').insert([{
+                user_id: currentSession.user.id, transaction_type: 'withdrawal', amount: betAmount, status: 'completed', description: 'Mise trading'
+            }]);
 
             const bet = {
                 id: Date.now(),
@@ -380,11 +387,13 @@
             const now = Date.now();
             const betsToResolve = activeBets.filter(b => now >= b.resolveAt);
 
+            // Résoudre les paris terminés
             betsToResolve.forEach(async (bet) => {
                 activeBets = activeBets.filter(b => b.id !== bet.id);
                 await resolveBet(bet);
             });
 
+            // Afficher les paris en cours
             activeBets.forEach(bet => {
                 const timeLeft = Math.max(0, Math.ceil((bet.resolveAt - now) / 1000));
                 
@@ -416,7 +425,16 @@
 
             if (isWinner) {
                 const gain = Math.floor(bet.amount * 1.86);
-                await updateBalance(gain, 'Gain trading');
+                
+                // Créditer le solde local
+                realBalance += gain;
+                document.getElementById("realBalanceDisplay").textContent = `${realBalance.toLocaleString('fr-FR')} FCFA`;
+                
+                // Enregistrer dans le journal comptable
+                await window.supabaseClient.from('ledger_transactions').insert([{
+                    user_id: currentSession.user.id, transaction_type: 'profit', amount: gain, status: 'completed', description: 'Gain trading'
+                }]);
+
                 const toast = document.createElement("div");
                 toast.className = "fixed top-20 left-1/2 transform -translate-x-1/2 bg-profit text-white px-4 py-2 rounded-lg z-50 shadow-lg font-bold text-sm";
                 toast.textContent = `🎉 Gagné +${gain.toLocaleString('fr-FR')} FCFA !`;
@@ -432,24 +450,6 @@
 
             drawChart();
             updateActiveBetsUI();
-        }
-
-        async function updateBalance(amount, description) {
-            // 1. Mettre à jour le solde dans le profil
-            realBalance += amount;
-            const display = document.getElementById("realBalanceDisplay");
-            display.textContent = `${realBalance.toLocaleString('fr-FR')} FCFA`;
-            display.classList.add("scale-110", "transition-transform");
-            setTimeout(() => display.classList.remove("scale-110"), 200);
-
-            // 2. Enregistrer la transaction dans le journal comptable
-            await window.supabaseClient.from('ledger_transactions').insert([{
-                user_id: currentSession.user.id, 
-                transaction_type: amount > 0 ? 'profit' : 'withdrawal', 
-                amount: Math.abs(amount), 
-                status: 'completed', 
-                description: description
-            }]);
         }
 
         async function loadBalance() {
