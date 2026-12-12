@@ -16,6 +16,11 @@
         .bg-secondary { background-color: #0B3027; }
         .border-custom { border-color: #143D33; }
 
+        /* Styles des filtres */
+        .filter-btn { transition: all 0.2s; cursor: pointer; }
+        .filter-active { background-color: #00D68F; color: #071A16; font-weight: bold; }
+        .filter-inactive { background-color: #143D33; color: white; }
+
         /* Barre de navigation du bas */
         .bottom-nav {
             position: fixed; bottom: 0; left: 0; right: 0;
@@ -32,7 +37,7 @@
         .nav-item svg { width: 22px; height: 22px; }
     </style>
 </head>
-<body class="min-h-screen flex flex-col p-5 pt-8">
+<body class="min-h-screen flex flex-col p-5 pt-8 pb-28">
 
     <!-- En-tête -->
     <div class="flex items-center gap-4 mb-6">
@@ -42,11 +47,11 @@
         <h1 class="text-xl font-bold">Historique des transactions</h1>
     </div>
 
-    <!-- Filtres (visuels pour l'instant) -->
+    <!-- Filtres fonctionnels -->
     <div class="flex gap-2 mb-6 overflow-x-auto pb-2">
-        <button class="bg-emerald text-[#071A16] font-bold py-1.5 px-4 rounded-full text-xs whitespace-nowrap">Tout</button>
-        <button class="bg-[#143D33] text-white font-medium py-1.5 px-4 rounded-full text-xs whitespace-nowrap">Dépôts</button>
-        <button class="bg-[#143D33] text-white font-medium py-1.5 px-4 rounded-full text-xs whitespace-nowrap">Retraits</button>
+        <button onclick="filterTransactions('all')" id="filterAll" class="filter-btn filter-active py-1.5 px-4 rounded-full text-xs whitespace-nowrap">Tout</button>
+        <button onclick="filterTransactions('deposit')" id="filterDeposit" class="filter-btn filter-inactive py-1.5 px-4 rounded-full text-xs whitespace-nowrap">Dépôts</button>
+        <button onclick="filterTransactions('withdrawal')" id="filterWithdrawal" class="filter-btn filter-inactive py-1.5 px-4 rounded-full text-xs whitespace-nowrap">Retraits</button>
     </div>
 
     <!-- Liste des transactions -->
@@ -80,65 +85,85 @@
     <script>
         lucide.createIcons();
 
+        // Variable globale pour stocker toutes les transactions
+        let allTransactionsData = [];
+
         document.addEventListener("DOMContentLoaded", async () => {
             const { data: { session } } = await window.supabaseClient.auth.getSession();
-            if (!session) {
-                window.location.href = "login.html";
-                return;
-            }
-
-            const list = document.getElementById("transactionsList");
+            if (!session) { window.location.href = "login.html"; return; }
 
             // 1. Récupérer les dépôts
-            const { data: deposits } = await window.supabaseClient
-                .from('deposit_requests')
-                .select('*');
+            const { data: deposits } = await window.supabaseClient.from('deposit_requests').select('*');
 
             // 2. Récupérer les retraits
-            const { data: withdrawals } = await window.supabaseClient
-                .from('withdrawal_requests')
-                .select('*');
+            const { data: withdrawals } = await window.supabaseClient.from('withdrawal_requests').select('*');
 
-            // 3. Fusionner les deux listes
-            let allTransactions = [];
+            // 3. Fusionner
+            allTransactionsData = [];
 
             if (deposits) {
                 deposits.forEach(d => {
-                    allTransactions.push({
-                        type: 'deposit',
-                        amount: d.amount,
-                        status: d.status,
-                        date: new Date(d.created_at),
-                        ref: d.transaction_reference,
-                        method: 'Dépôt'
+                    allTransactionsData.push({
+                        type: 'deposit', amount: d.amount, status: d.status,
+                        date: new Date(d.created_at), ref: d.transaction_reference, method: 'Dépôt'
                     });
                 });
             }
 
             if (withdrawals) {
                 withdrawals.forEach(w => {
-                    allTransactions.push({
-                        type: 'withdrawal',
-                        amount: w.amount,
-                        status: w.status,
-                        date: new Date(w.created_at),
-                        ref: w.beneficiary_number,
-                        method: w.payment_method
+                    allTransactionsData.push({
+                        type: 'withdrawal', amount: w.amount, status: w.status,
+                        date: new Date(w.created_at), ref: w.beneficiary_number, method: w.payment_method
                     });
                 });
             }
 
-            // 4. Trier par date (du plus récent au plus ancien)
-            allTransactions.sort((a, b) => b.date - a.date);
+            // Trier par date
+            allTransactionsData.sort((a, b) => b.date - a.date);
 
-            // 5. Afficher
-            if (allTransactions.length === 0) {
+            // Afficher tout par défaut
+            renderTransactions(allTransactionsData);
+        });
+
+        // Fonction pour changer le filtre
+        function filterTransactions(type) {
+            // Mettre à jour l'apparence des boutons
+            const btnAll = document.getElementById("filterAll");
+            const btnDeposit = document.getElementById("filterDeposit");
+            const btnWithdrawal = document.getElementById("filterWithdrawal");
+
+            // Réinitialiser tous les boutons
+            btnAll.className = "filter-btn filter-inactive py-1.5 px-4 rounded-full text-xs whitespace-nowrap";
+            btnDeposit.className = "filter-btn filter-inactive py-1.5 px-4 rounded-full text-xs whitespace-nowrap";
+            btnWithdrawal.className = "filter-btn filter-inactive py-1.5 px-4 rounded-full text-xs whitespace-nowrap";
+
+            // Activer le bouton cliqué
+            if (type === 'all') btnAll.className = "filter-btn filter-active py-1.5 px-4 rounded-full text-xs whitespace-nowrap";
+            if (type === 'deposit') btnDeposit.className = "filter-btn filter-active py-1.5 px-4 rounded-full text-xs whitespace-nowrap";
+            if (type === 'withdrawal') btnWithdrawal.className = "filter-btn filter-active py-1.5 px-4 rounded-full text-xs whitespace-nowrap";
+
+            // Filtrer les données
+            let filtered = allTransactionsData;
+            if (type !== 'all') {
+                filtered = allTransactionsData.filter(tx => tx.type === type);
+            }
+
+            // Afficher le résultat
+            renderTransactions(filtered);
+        }
+
+        // Fonction pour afficher les transactions
+        function renderTransactions(data) {
+            const list = document.getElementById("transactionsList");
+
+            if (data.length === 0) {
                 list.innerHTML = `
                     <div class="bg-secondary p-6 rounded-2xl border border-[#143D33] text-center">
                         <div class="bg-[#143D33] w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-gray-400">
                             <i data-lucide="inbox" class="w-6 h-6"></i>
                         </div>
-                        <p class="text-sm text-gray-400">Aucune transaction pour le moment.</p>
+                        <p class="text-sm text-gray-400">Aucune transaction dans cette catégorie.</p>
                     </div>
                 `;
                 lucide.createIcons();
@@ -146,15 +171,13 @@
             }
 
             list.innerHTML = "";
-            allTransactions.forEach(tx => {
-                // Configuration selon le type
+            data.forEach(tx => {
                 const isDeposit = tx.type === 'deposit';
                 const icon = isDeposit ? 'arrow-down-left' : 'arrow-up-right';
                 const iconBg = isDeposit ? 'bg-emerald/10 text-emerald' : 'bg-red-500/10 text-red-400';
                 const sign = isDeposit ? '+' : '-';
                 const amountColor = isDeposit ? 'text-emerald' : 'text-white';
 
-                // Configuration selon le statut
                 let statusColor = "text-yellow-500", statusText = "En attente";
                 if (tx.status === 'approved') { statusColor = "text-blue-400"; statusText = "Approuvé"; }
                 if (tx.status === 'paid') { statusColor = "text-emerald"; statusText = "Payé"; }
@@ -185,7 +208,7 @@
             });
             
             lucide.createIcons();
-        });
+        }
     </script>
 </body>
 </html>
