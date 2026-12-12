@@ -21,7 +21,6 @@
         .bg-profit { background-color: #00C853; }
         .bg-loss { background-color: #FF3D00; }
         
-        /* Zone du graphique fixe */
         .chart-wrapper { width: 100%; height: 280px; position: relative; background-color: #0B1220; border-bottom: 1px solid #1F2A3F; }
         canvas { display: block; width: 100%; height: 100%; }
 
@@ -39,16 +38,17 @@
         .nav-item.active { color: #00C853; }
         .nav-item svg { width: 20px; height: 20px; }
 
-        /* Effet de flash */
         @keyframes flash-green { 0% { color: #00C853; } 100% { color: #FFFFFF; } }
         @keyframes flash-red { 0% { color: #FF3D00; } 100% { color: #FFFFFF; } }
         .flash-up { animation: flash-green 0.3s; }
         .flash-down { animation: flash-red 0.3s; }
+
+        /* Style pour les boutons de temps */
+        .time-btn.active { background-color: #00C853; color: #0B1220; font-weight: bold; border-color: #00C853; }
     </style>
 </head>
 <body class="h-screen flex flex-col">
 
-    <!-- En-tête -->
     <div class="bg-panel p-3 flex justify-between items-center shadow-lg z-10 flex-shrink-0 border-b border-[#1F2A3F]">
         <div class="flex items-center gap-3">
             <a href="dashboard.html" class="text-gray-400 hover:text-white">
@@ -76,19 +76,13 @@
         </div>
     </div>
 
-    <!-- Zone de contrôle -->
     <div class="flex-1 overflow-y-auto p-4 pb-24 bg-panel-dark">
         
-        <!-- Compte à rebours -->
-        <div class="flex justify-between items-center mb-4">
-            <div class="bg-panel px-3 py-1.5 rounded-md border border-[#1F2A3F] flex items-center gap-2">
-                <i data-lucide="timer" class="w-4 h-4 text-gray-400"></i>
-                <span id="countdownDisplay" class="text-sm font-bold text-white">30s</span>
-            </div>
-            <div class="flex gap-2">
-                <button onclick="setTime(30)" class="bg-panel text-xs px-2 py-1 rounded border border-[#1F2A3F] text-gray-400">30s</button>
-                <button onclick="setTime(60)" class="bg-panel text-xs px-2 py-1 rounded border border-[#1F2A3F] text-gray-400">60s</button>
-            </div>
+        <!-- Choix du temps -->
+        <div class="flex gap-2 mb-4">
+            <button onclick="setTime(15)" id="time15" class="time-btn flex-1 bg-panel border border-[#1F2A3F] text-gray-400 py-1.5 rounded-lg text-sm transition">15s</button>
+            <button onclick="setTime(30)" id="time30" class="time-btn active flex-1 bg-panel border border-[#1F2A3F] text-gray-400 py-1.5 rounded-lg text-sm transition">30s</button>
+            <button onclick="setTime(60)" id="time60" class="time-btn flex-1 bg-panel border border-[#1F2A3F] text-gray-400 py-1.5 rounded-lg text-sm transition">60s</button>
         </div>
 
         <!-- Mise -->
@@ -108,7 +102,7 @@
         </div>
 
         <!-- Boutons de pari -->
-        <div class="flex gap-3 mb-6 relative">
+        <div class="flex gap-3 mb-6">
             <button id="btnLower" onclick="placeBet('lower')" class="bg-loss text-white font-bold py-5 rounded-xl flex-1 flex flex-col items-center justify-center gap-1 shadow-lg transition-transform active:scale-95">
                 <i data-lucide="arrow-down-right" class="w-6 h-6"></i>
                 <span>Plus bas</span>
@@ -117,14 +111,12 @@
                 <i data-lucide="arrow-up-right" class="w-6 h-6"></i>
                 <span>Plus haut</span>
             </button>
+        </div>
 
-            <!-- Overlay de blocage -->
-            <div id="betOverlay" class="hidden absolute inset-0 bg-black/70 backdrop-blur-md rounded-xl flex-col items-center justify-center z-20 border border-white/20">
-                <p class="text-xs text-gray-300 font-bold mb-1" id="overlayDirection">PARI EN COURS</p>
-                <p class="text-3xl font-bold font-mono text-white" id="overlayCountdown">30s</p>
-                <p class="text-[10px] text-gray-400 mt-2">Prix d'entrée : <span id="overlayEntryPrice" class="text-white font-bold"></span></p>
-                <p class="text-[10px] text-gray-400 mt-1">Prix actuel : <span id="overlayCurrentPrice" class="text-white font-bold"></span></p>
-            </div>
+        <!-- Paris en cours (affichage dynamique) -->
+        <div id="activeBetsContainer" class="mb-6 hidden">
+            <h3 class="font-bold text-sm mb-2 text-white">Paris en cours</h3>
+            <div id="activeBetsList" class="flex flex-col gap-2"></div>
         </div>
 
         <!-- Conversion -->
@@ -140,7 +132,6 @@
             <p id="conversionMsg" class="text-xs text-center mt-2 hidden"></p>
         </div>
 
-        <!-- Historique -->
         <div>
             <h3 class="font-bold text-sm mb-3 text-white">Mes demandes</h3>
             <div id="conversionList" class="flex flex-col gap-2"></div>
@@ -160,13 +151,12 @@
 
         let currentSession = null;
         let currentPrice = 1.0780;
-        let isPlaying = false;
-        let currentBet = null;
-        let countdownInterval;
         let betDuration = 30;
         let candles = [];
-        let timeLeftGlobal = 30;
         
+        // Tableau pour stocker les paris multiples en cours
+        let activeBets = [];
+
         const canvas = document.getElementById('chartCanvas');
         const ctx = canvas.getContext('2d');
 
@@ -184,11 +174,13 @@
                 startMarketSimulation();
             }, 100);
 
+            // Mettre à jour le gain attendu
             document.getElementById("betAmount").addEventListener("input", (e) => {
                 const bet = parseInt(e.target.value) || 0;
                 document.getElementById("expectedGain").textContent = `+${Math.floor(bet * 0.86)}`;
             });
 
+            // Conversion
             document.getElementById("conversionForm").addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const tokens = parseInt(document.getElementById("convertAmount").value);
@@ -199,7 +191,6 @@
                 if (tokens > currentBalance) { alert("Vous n'avez pas assez de jetons."); return; }
 
                 const fcfa = tokens / 10;
-
                 const { error } = await window.supabaseClient.from('conversion_requests').insert([{
                     user_id: currentSession.user.id, tokens_amount: tokens, fcfa_amount: fcfa
                 }]);
@@ -221,7 +212,6 @@
             const wrapper = canvas.parentElement;
             canvas.width = wrapper.clientWidth;
             canvas.height = wrapper.clientHeight;
-            
             window.addEventListener('resize', () => {
                 canvas.width = wrapper.clientWidth;
                 canvas.height = wrapper.clientHeight;
@@ -267,13 +257,12 @@
             const padding = (max - min) * 0.15 || 0.0001;
             min -= padding; max += padding;
 
-            const visibleCandles = candles.slice(-25); // Afficher les 25 dernières
+            const visibleCandles = candles.slice(-25);
             const cw = w / 25;
             const bw = cw * 0.6;
 
             visibleCandles.forEach((c, i) => {
                 const x = i * cw + cw / 2;
-                
                 const yHigh = h - ((c.high - min) / (max - min)) * h;
                 const yLow = h - ((c.low - min) / (max - min)) * h;
                 const yOpen = h - ((c.open - min) / (max - min)) * h;
@@ -292,36 +281,48 @@
                 ctx.fillRect(x - bw / 2, top, bw, height);
             });
 
-            // Ligne du prix
+            // Ligne du prix actuel
             const currentY = h - ((currentPrice - min) / (max - min)) * h;
             ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
             ctx.setLineDash([5, 5]);
             ctx.beginPath(); ctx.moveTo(0, currentY); ctx.lineTo(w, currentY); ctx.stroke();
             ctx.setLineDash([]);
+
+            // LIGNES DE POSITION (Pour chaque pari en cours)
+            activeBets.forEach(bet => {
+                const betY = h - ((bet.entryPrice - min) / (max - min)) * h;
+                
+                // Couleur selon le sens du pari
+                ctx.strokeStyle = bet.direction === 'higher' ? 'rgba(0, 200, 83, 0.8)' : 'rgba(255, 61, 0, 0.8)';
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath(); ctx.moveTo(0, betY); ctx.lineTo(w, betY); ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Petit badge sur la ligne
+                ctx.fillStyle = bet.direction === 'higher' ? '#00C853' : '#FF3D00';
+                ctx.fillRect(w - 60, betY - 8, 60, 16);
+                ctx.fillStyle = '#FFFFFF';
+                ctx.font = '10px Inter';
+                ctx.textAlign = 'center';
+                ctx.fillText(bet.direction === 'higher' ? 'HAUT' : 'BAS', w - 30, betY + 3);
+            });
         }
 
         function startMarketSimulation() {
             setInterval(() => {
-                // Le marché bouge TOUJOURS, même pendant le pari (pour un vrai sentiment de trading)
                 const movement = (Math.random() - 0.5) * 0.0003;
                 const newPrice = currentPrice + movement;
                 
-                // Mettre à jour l'affichage
                 const priceEl = document.getElementById("priceDisplay");
                 priceEl.textContent = newPrice.toFixed(4);
                 priceEl.className = `text-sm font-mono font-bold ${movement > 0 ? 'flash-up' : 'flash-down'}`;
                 
-                if (isPlaying) {
-                    document.getElementById("overlayCurrentPrice").textContent = newPrice.toFixed(4);
-                }
-                
-                // Mettre à jour la bougie actuelle
                 const last = candles[candles.length - 1];
                 last.high = Math.max(last.high, newPrice);
                 last.low = Math.min(last.low, newPrice);
                 last.close = newPrice;
                 
-                // Nouvelle bougie toutes les 3 secondes
                 if (Math.random() > 0.7 && candles.length > 0) {
                     candles.push({ open: newPrice, high: newPrice, low: newPrice, close: newPrice });
                     if (candles.length > 50) candles.shift();
@@ -329,12 +330,16 @@
                 
                 currentPrice = newPrice;
                 drawChart();
+
+                // Mettre à jour l'affichage du temps des paris en cours
+                updateActiveBetsUI();
             }, 400);
         }
 
         function setTime(seconds) {
             betDuration = seconds;
-            document.getElementById("countdownDisplay").textContent = seconds + "s";
+            document.querySelectorAll('.time-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`time${seconds}`).classList.add('active');
         }
 
         function adjustBet(amount) {
@@ -347,59 +352,108 @@
         }
 
         async function placeBet(direction) {
-            if (isPlaying) return;
-            const bet = parseInt(document.getElementById("betAmount").value);
+            const betAmount = parseInt(document.getElementById("betAmount").value);
             const balance = parseInt(document.getElementById("paperBalanceDisplay").textContent.replace(/\s/g, ''));
             
-            if (bet > balance) { alert("Fonds insuffisants."); return; }
-            if (bet < 10) { alert("Mise minimum : 10 jetons."); return; }
+            if (betAmount > balance) { alert("Fonds insuffisants."); return; }
+            if (betAmount < 10) { alert("Mise minimum : 10 jetons."); return; }
 
-            isPlaying = true;
-            currentBet = { direction: direction, amount: bet, entryPrice: currentPrice, duration: betDuration };
+            // Déduire la mise
+            await updateBalance(-betAmount);
+
+            // Créer le pari
+            const bet = {
+                id: Date.now(), // Identifiant unique
+                direction: direction,
+                amount: betAmount,
+                entryPrice: currentPrice,
+                duration: betDuration,
+                startTime: Date.now(),
+                resolveAt: Date.now() + (betDuration * 1000)
+            };
+
+            activeBets.push(bet);
             
-            await updateBalance(-bet);
-
-            // Afficher l'overlay
-            const overlay = document.getElementById("betOverlay");
-            overlay.classList.remove("hidden");
-            overlay.classList.add("flex");
-            
-            document.getElementById("overlayDirection").textContent = direction === 'higher' ? "PARI : PLUS HAUT" : "PARI : PLUS BAS";
-            document.getElementById("overlayEntryPrice").textContent = currentPrice.toFixed(4);
-            document.getElementById("overlayCurrentPrice").textContent = currentPrice.toFixed(4);
-            document.getElementById("overlayCountdown").textContent = betDuration + "s";
-
-            let timeLeft = betDuration;
-            countdownInterval = setInterval(async () => {
-                timeLeft--;
-                document.getElementById("overlayCountdown").textContent = timeLeft + "s";
-                
-                if (timeLeft <= 0) {
-                    clearInterval(countdownInterval);
-                    await resolveBet();
-                }
-            }, 1000);
+            // Redessiner le graphique pour afficher la nouvelle ligne
+            drawChart();
+            updateActiveBetsUI();
         }
 
-        async function resolveBet() {
-            const finalPrice = currentPrice;
-            const isWinner = (currentBet.direction === 'higher' && finalPrice > currentBet.entryPrice) ||
-                             (currentBet.direction === 'lower' && finalPrice < currentBet.entryPrice);
+        function updateActiveBetsUI() {
+            const container = document.getElementById("activeBetsContainer");
+            const list = document.getElementById("activeBetsList");
 
-            if (isWinner) {
-                const gain = Math.floor(currentBet.amount * 1.86);
-                await updateBalance(gain);
-                alert(`🎉 GAGNÉ !\nEntrée : ${currentBet.entryPrice.toFixed(4)}\nSortie : ${finalPrice.toFixed(4)}\nGain : +${gain.toLocaleString('fr-FR')} jetons`);
-            } else {
-                alert(`❌ PERDU !\nEntrée : ${currentBet.entryPrice.toFixed(4)}\nSortie : ${finalPrice.toFixed(4)}\nMise perdue : -${currentBet.amount.toLocaleString('fr-FR')} jetons`);
+            if (activeBets.length === 0) {
+                container.classList.add("hidden");
+                return;
             }
 
-            isPlaying = false;
-            currentBet = null;
-            
-            const overlay = document.getElementById("betOverlay");
-            overlay.classList.add("hidden");
-            overlay.classList.remove("flex");
+            container.classList.remove("hidden");
+            list.innerHTML = "";
+
+            // Vérifier si des paris sont terminés
+            const now = Date.now();
+            const betsToResolve = activeBets.filter(b => now >= b.resolveAt);
+
+            betsToResolve.forEach(async (bet) => {
+                // Retirer le pari du tableau
+                activeBets = activeBets.filter(b => b.id !== bet.id);
+                
+                // Résoudre
+                await resolveBet(bet);
+            });
+
+            // Afficher les paris encore en cours
+            activeBets.forEach(bet => {
+                const timeLeft = Math.max(0, Math.ceil((bet.resolveAt - now) / 1000));
+                
+                const div = document.createElement("div");
+                div.className = "bg-panel p-3 rounded-xl border border-[#1F2A3F] flex justify-between items-center";
+                div.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <div class="w-8 h-8 rounded-full ${bet.direction === 'higher' ? 'bg-profit/20 text-profit' : 'bg-loss/20 text-loss'} flex items-center justify-center">
+                            <i data-lucide="${bet.direction === 'higher' ? 'arrow-up-right' : 'arrow-down-right'}" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs text-white font-bold">${bet.amount.toLocaleString('fr-FR')} jetons</p>
+                            <p class="text-[10px] text-gray-400">Entrée : ${bet.entryPrice.toFixed(4)}</p>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-sm font-mono font-bold ${timeLeft <= 5 ? 'text-loss animate-pulse' : 'text-white'}">${timeLeft}s</p>
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+            lucide.createIcons();
+        }
+
+        async function resolveBet(bet) {
+            // Le prix final est le prix actuel (ou le prix au moment de la résolution)
+            const finalPrice = currentPrice;
+            const isWinner = (bet.direction === 'higher' && finalPrice > bet.entryPrice) ||
+                             (bet.direction === 'lower' && finalPrice < bet.entryPrice);
+
+            if (isWinner) {
+                const gain = Math.floor(bet.amount * 1.86);
+                await updateBalance(gain);
+                // On affiche un message discret (sans alert bloquant)
+                const toast = document.createElement("div");
+                toast.className = "fixed top-20 left-1/2 transform -translate-x-1/2 bg-profit text-white px-4 py-2 rounded-lg z-50 shadow-lg font-bold text-sm";
+                toast.textContent = `🎉 Gagné +${gain.toLocaleString('fr-FR')} jetons !`;
+                document.body.appendChild(toast);
+                setTimeout(() => toast.remove(), 3000);
+            } else {
+                const toast = document.createElement("div");
+                toast.className = "fixed top-20 left-1/2 transform -translate-x-1/2 bg-loss text-white px-4 py-2 rounded-lg z-50 shadow-lg font-bold text-sm";
+                toast.textContent = `❌ Perdu -${bet.amount.toLocaleString('fr-FR')} jetons`;
+                document.body.appendChild(toast);
+                setTimeout(() => toast.remove(), 3000);
+            }
+
+            // Redessiner (pour enlever la ligne de ce pari)
+            drawChart();
+            updateActiveBetsUI();
         }
 
         async function updateBalance(amount) {
