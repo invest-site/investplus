@@ -19,7 +19,6 @@
 </head>
 <body class="min-h-screen p-5 pt-8 pb-24">
 
-    <!-- En-tête -->
     <div class="flex justify-between items-center mb-6">
         <div>
             <h1 class="text-xl font-bold">Espace Admin</h1>
@@ -30,14 +29,12 @@
         </a>
     </div>
 
-    <!-- Message d'erreur (si pas admin) -->
     <div id="accessDenied" class="hidden bg-red-900/50 border border-red-500 text-red-200 p-4 rounded-xl text-center">
         <i data-lucide="shield-alert" class="w-8 h-8 mx-auto mb-2"></i>
         <p class="font-bold">Accès refusé</p>
         <p class="text-sm mt-1">Vous n'avez pas les droits d'administrateur.</p>
     </div>
 
-    <!-- Contenu Admin -->
     <div id="adminContent" class="hidden">
         <div class="flex gap-2 mb-6 overflow-x-auto pb-2">
             <button class="bg-emerald text-[#071A16] font-bold py-2 px-4 rounded-lg text-sm whitespace-nowrap">Dépôts en attente</button>
@@ -46,7 +43,6 @@
         </div>
 
         <div id="depositList" class="flex flex-col gap-3">
-            <!-- Les dépôts seront chargés ici -->
             <div class="text-center text-gray-400 py-10">
                 <i data-lucide="loader-2" class="w-8 h-8 mx-auto mb-2 animate-spin"></i>
                 <p>Chargement des demandes...</p>
@@ -58,33 +54,25 @@
         lucide.createIcons();
 
         document.addEventListener("DOMContentLoaded", async () => {
-            // 1. Vérifier la session
             const { data: { session } } = await window.supabaseClient.auth.getSession();
             if (!session) {
                 window.location.href = "login.html";
                 return;
             }
 
-            // 2. Vérifier le rôle (app_metadata)
             const role = session.user.app_metadata?.role;
             if (role !== 'admin') {
                 document.getElementById("accessDenied").classList.remove("hidden");
                 return;
             }
 
-            // 3. Afficher le contenu admin
             document.getElementById("adminContent").classList.remove("hidden");
-
-            // 4. Charger les dépôts en attente
             await loadDeposits();
         });
 
         async function loadDeposits() {
             const list = document.getElementById("depositList");
             
-            // On récupère les dépôts ET les infos de l'utilisateur associé
-            // Note: Pour l'instant, on ne peut pas joindre la table auth.users directement.
-            // On affiche l'ID utilisateur en attendant une table 'profiles' en Phase 4.
             const { data: deposits, error } = await window.supabaseClient
                 .from('deposit_requests')
                 .select('*')
@@ -130,7 +118,7 @@
                         <p class="text-xs text-gray-500 mt-2">Reçu le : ${date}</p>
                     </div>
                     <div class="flex gap-2">
-                        <button onclick="updateStatus('${dep.id}', 'approved')" class="bg-emerald text-[#071A16] font-bold py-2 rounded-lg flex-1 text-sm">
+                        <button onclick="updateStatus('${dep.id}', 'approved', '${dep.user_id}', ${dep.amount})" class="bg-emerald text-[#071A16] font-bold py-2 rounded-lg flex-1 text-sm">
                             Approuver
                         </button>
                         <button onclick="updateStatus('${dep.id}', 'rejected')" class="bg-red-500/20 text-red-500 font-bold py-2 rounded-lg flex-1 text-sm">
@@ -143,21 +131,44 @@
             lucide.createIcons();
         }
 
-        // Fonction pour approuver ou refuser
-        window.updateStatus = async (id, newStatus) => {
+        // Fonction mise à jour pour créditer le journal comptable
+        window.updateStatus = async (id, newStatus, userId = null, amount = 0) => {
             if (!confirm(`Voulez-vous vraiment marquer ce dépôt comme "${newStatus === 'approved' ? 'Approuvé' : 'Refusé'}" ?`)) return;
 
-            const { error } = await window.supabaseClient
+            // 1. Mettre à jour le statut de la demande
+            const { error: updateError } = await window.supabaseClient
                 .from('deposit_requests')
                 .update({ status: newStatus })
                 .eq('id', id);
 
-            if (error) {
-                alert("Erreur lors de la mise à jour : " + error.message);
-            } else {
-                alert("Dépôt mis à jour avec succès !");
-                await loadDeposits(); // Recharger la liste
+            if (updateError) {
+                alert("Erreur lors de la mise à jour : " + updateError.message);
+                return;
             }
+
+            // 2. Si approuvé, on ajoute l'écriture comptable
+            if (newStatus === 'approved' && userId) {
+                const { error: ledgerError } = await window.supabaseClient
+                    .from('ledger_transactions')
+                    .insert([{
+                        user_id: userId,
+                        transaction_type: 'deposit',
+                        amount: amount,
+                        status: 'completed',
+                        reference_id: id,
+                        description: 'Dépôt validé par administrateur'
+                    }]);
+
+                if (ledgerError) {
+                    alert("Le dépôt a été approuvé mais une erreur est survenue lors de l'enregistrement comptable : " + ledgerError.message);
+                } else {
+                    alert("Dépôt approuvé et portefeuille mis à jour avec succès !");
+                }
+            } else {
+                alert("Dépôt refusé.");
+            }
+
+            await loadDeposits(); // Recharger la liste
         };
     </script>
 </body>
