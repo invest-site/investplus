@@ -61,7 +61,6 @@
 
         <!-- Section Produits -->
         <div id="productSection" class="hidden flex-col gap-4">
-            <!-- Formulaire d'ajout -->
             <div class="bg-secondary p-5 rounded-2xl border border-[#143D33]">
                 <h3 class="font-bold mb-4">Ajouter un nouveau produit</h3>
                 <form id="productForm" class="flex flex-col gap-3">
@@ -98,7 +97,6 @@
             await loadWithdrawals();
             await loadProducts();
 
-            // Gérer l'ajout de produit
             document.getElementById("productForm").addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const btn = e.target.querySelector("button");
@@ -142,6 +140,13 @@
             }
         }
 
+        // ---- FONCTION UTILITAIRE POUR CRÉER UNE NOTIFICATION ----
+        async function createNotification(userId, title, message, type) {
+            await window.supabaseClient.from('notifications').insert([{
+                user_id: userId, title: title, message: message, type: type
+            }]);
+        }
+
         // ---- DÉPÔTS ----
         async function loadDeposits() {
             const list = document.getElementById("depositSection");
@@ -168,7 +173,7 @@
                     </div>
                     <div class="flex gap-2">
                         <button onclick="approveDeposit('${dep.id}', '${dep.user_id}', ${dep.amount})" class="bg-emerald text-[#071A16] font-bold py-2 rounded-lg flex-1 text-sm">Approuver</button>
-                        <button onclick="rejectDeposit('${dep.id}')" class="bg-red-500/20 text-red-500 font-bold py-2 rounded-lg flex-1 text-sm">Refuser</button>
+                        <button onclick="rejectDeposit('${dep.id}', '${dep.user_id}', ${dep.amount})" class="bg-red-500/20 text-red-500 font-bold py-2 rounded-lg flex-1 text-sm">Refuser</button>
                     </div>
                 `;
                 list.appendChild(card);
@@ -179,12 +184,14 @@
             if (!confirm("Approuver ce dépôt ?")) return;
             await window.supabaseClient.from('deposit_requests').update({ status: 'approved' }).eq('id', id);
             await window.supabaseClient.from('ledger_transactions').insert([{ user_id: userId, transaction_type: 'deposit', amount: amount, status: 'completed', reference_id: id, description: 'Dépôt validé' }]);
+            await createNotification(userId, "Dépôt validé", `Votre dépôt de ${amount.toLocaleString('fr-FR')} F a été approuvé et crédité sur votre compte.`, "deposit");
             await loadDeposits();
         };
 
-        window.rejectDeposit = async (id) => {
+        window.rejectDeposit = async (id, userId, amount) => {
             if (!confirm("Refuser ce dépôt ?")) return;
             await window.supabaseClient.from('deposit_requests').update({ status: 'rejected' }).eq('id', id);
+            await createNotification(userId, "Dépôt refusé", `Votre demande de dépôt de ${amount.toLocaleString('fr-FR')} F a été refusée. Contactez le support si besoin.`, "deposit");
             await loadDeposits();
         };
 
@@ -215,7 +222,7 @@
                     </div>
                     <div class="flex gap-2">
                         <button onclick="payWithdrawal('${w.id}', '${w.user_id}', ${w.amount})" class="bg-emerald text-[#071A16] font-bold py-2 rounded-lg flex-1 text-sm">Marquer Payé</button>
-                        <button onclick="rejectWithdrawal('${w.id}')" class="bg-red-500/20 text-red-500 font-bold py-2 rounded-lg flex-1 text-sm">Refuser</button>
+                        <button onclick="rejectWithdrawal('${w.id}', '${w.user_id}', ${w.amount})" class="bg-red-500/20 text-red-500 font-bold py-2 rounded-lg flex-1 text-sm">Refuser</button>
                     </div>
                 `;
                 list.appendChild(card);
@@ -226,12 +233,14 @@
             if (!confirm("Confirmez-vous avoir payé ? Le solde sera débité.")) return;
             await window.supabaseClient.from('withdrawal_requests').update({ status: 'paid', paid_at: new Date() }).eq('id', id);
             await window.supabaseClient.from('ledger_transactions').insert([{ user_id: userId, transaction_type: 'withdrawal', amount: amount, status: 'completed', reference_id: id, description: 'Retrait payé' }]);
+            await createNotification(userId, "Retrait payé", `Votre retrait de ${amount.toLocaleString('fr-FR')} F a été payé.`, "withdrawal");
             await loadWithdrawals();
         };
 
-        window.rejectWithdrawal = async (id) => {
+        window.rejectWithdrawal = async (id, userId, amount) => {
             if (!confirm("Refuser ce retrait ?")) return;
             await window.supabaseClient.from('withdrawal_requests').update({ status: 'rejected' }).eq('id', id);
+            await createNotification(userId, "Retrait refusé", `Votre demande de retrait de ${amount.toLocaleString('fr-FR')} F a été refusée.`, "withdrawal");
             await loadWithdrawals();
         };
 
