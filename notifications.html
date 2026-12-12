@@ -48,7 +48,7 @@
     </div>
 
     <nav class="bottom-nav">
-        <a href="dashboard.html" class="nav-item active">
+        <a href="dashboard.html" class="nav-item">
             <i data-lucide="home"></i>
             <span>Accueil</span>
         </a>
@@ -75,8 +75,8 @@
 
             const list = document.getElementById("notificationsList");
 
-            // Récupérer les notifications
-            const { data: notifications, error } = await window.supabaseClient
+            // Récupérer les notifications (variable renommée en notifsData)
+            const { data: notifsData, error } = await window.supabaseClient
                 .from('notifications')
                 .select('*')
                 .order('created_at', { ascending: false });
@@ -86,7 +86,7 @@
                 return;
             }
 
-            if (!notifications || notifications.length === 0) {
+            if (!notifsData || notifsData.length === 0) {
                 list.innerHTML = `
                     <div class="bg-secondary p-6 rounded-2xl border border-[#143D33] text-center">
                         <div class="bg-[#143D33] w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-gray-400">
@@ -100,7 +100,7 @@
             }
 
             list.innerHTML = "";
-            notifications.forEach(notif => {
+            notifsData.forEach(notif => {
                 const isUnread = !notif.read_at;
                 const bgClass = isUnread ? "bg-secondary border-emerald/30" : "bg-secondary/50 border-[#143D33] opacity-70";
                 
@@ -129,8 +129,8 @@
             });
 
             // Marquer toutes les notifications comme lues
-            if (notifications.length > 0) {
-                const unreadIds = notifications.filter(n => !n.read_at).map(n => n.id);
+            if (notifsData.length > 0) {
+                const unreadIds = notifsData.filter(n => !n.read_at).map(n => n.id);
                 if (unreadIds.length > 0) {
                     await window.supabaseClient
                         .from('notifications')
