@@ -53,6 +53,7 @@
             <button id="tabProducts" onclick="switchTab('products')" class="tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap">Produits</button>
             <button id="tabUsers" onclick="switchTab('users')" class="tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap">Membres</button>
             <button id="tabAnnouncements" onclick="switchTab('announcements')" class="tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap">Annonces</button>
+            <button id="tabConversions" onclick="switchTab('conversions')" class="tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap">Conversions</button>
         </div>
 
         <div id="depositSection" class="flex flex-col gap-3"></div>
@@ -79,11 +80,9 @@
             <div id="usersList" class="flex flex-col gap-3"></div>
         </div>
 
-        <!-- Section Annonces -->
         <div id="announcementSection" class="hidden flex-col gap-4">
             <div class="bg-secondary p-5 rounded-2xl border border-[#143D33]">
                 <h3 class="font-bold mb-4">Envoyer une annonce globale</h3>
-                <p class="text-xs text-gray-400 mb-4">Ce message sera envoyé à tous les membres inscrits.</p>
                 <form id="announcementForm" class="flex flex-col gap-3">
                     <input type="text" id="annTitle" class="input-style" placeholder="Titre de l'annonce" required>
                     <textarea id="annMessage" class="input-style" placeholder="Votre message..." required rows="4"></textarea>
@@ -91,6 +90,9 @@
                 </form>
             </div>
         </div>
+
+        <!-- Section Conversions -->
+        <div id="conversionSection" class="hidden flex-col gap-3"></div>
     </div>
 
     <script>
@@ -111,6 +113,7 @@
             await loadWithdrawals();
             await loadProducts();
             await loadUsers();
+            await loadConversions();
 
             document.getElementById("productForm").addEventListener("submit", async (e) => {
                 e.preventDefault();
@@ -128,37 +131,25 @@
                 else { alert("Produit ajouté !"); e.target.reset(); await loadProducts(); }
             });
 
-            // Gérer l'envoi d'annonce
             document.getElementById("announcementForm").addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const btn = e.target.querySelector("button");
-                btn.disabled = true; btn.textContent = "Envoi en cours...";
-
+                btn.disabled = true; btn.textContent = "Envoi...";
                 const title = document.getElementById("annTitle").value;
                 const message = document.getElementById("annMessage").value;
-
-                // Récupérer tous les utilisateurs
                 const { data: users } = await window.supabaseClient.from('profiles').select('id');
-
                 if (users && users.length > 0) {
-                    const notificationsToInsert = users.map(u => ({
-                        user_id: u.id,
-                        title: title,
-                        message: message,
-                        type: 'system'
-                    }));
-                    const { error } = await window.supabaseClient.from('notifications').insert(notificationsToInsert);
+                    const notifs = users.map(u => ({ user_id: u.id, title: title, message: message, type: 'system' }));
+                    const { error } = await window.supabaseClient.from('notifications').insert(notifs);
                     if (error) alert("Erreur : " + error.message);
-                    else { alert("Annonce envoyée à tous les membres !"); e.target.reset(); }
-                } else {
-                    alert("Aucun membre trouvé.");
+                    else { alert("Annonce envoyée !"); e.target.reset(); }
                 }
                 btn.disabled = false; btn.textContent = "Envoyer à tous";
             });
         });
 
         function switchTab(tab) {
-            ['deposits', 'withdrawals', 'products', 'users', 'announcements'].forEach(t => {
+            ['deposits', 'withdrawals', 'products', 'users', 'announcements', 'conversions'].forEach(t => {
                 document.getElementById(`tab${t.charAt(0).toUpperCase() + t.slice(1)}`).className = "tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap";
                 const section = document.getElementById(`${t.slice(0, -1)}Section`);
                 if (section) section.classList.add("hidden");
@@ -176,8 +167,7 @@
             await window.supabaseClient.from('notifications').insert([{ user_id: userId, title: title, message: message, type: type }]);
         }
 
-        async function loadDeposits() { /* ... code inchangé ... */ }
-        // (Le reste du code JS pour les dépôts, retraits, produits et membres reste identique)
+        // ---- DÉPÔTS ----
         async function loadDeposits() {
             const list = document.getElementById("depositSection");
             const { data: deposits, error } = await window.supabaseClient.from('deposit_requests').select('*').eq('status', 'pending').order('created_at', { ascending: true });
@@ -211,6 +201,7 @@
             await loadDeposits();
         };
 
+        // ---- RETRAITS ----
         async function loadWithdrawals() {
             const list = document.getElementById("withdrawalSection");
             const { data: withdrawals, error } = await window.supabaseClient.from('withdrawal_requests').select('*').eq('status', 'pending').order('created_at', { ascending: true });
@@ -244,6 +235,7 @@
             await loadWithdrawals();
         };
 
+        // ---- PRODUITS ----
         async function loadProducts() {
             const list = document.getElementById("productsList");
             const { data: products, error } = await window.supabaseClient.from('financial_products').select('*').order('created_at', { ascending: false });
@@ -264,6 +256,7 @@
             await loadProducts();
         };
 
+        // ---- MEMBRES ----
         async function loadUsers() {
             const list = document.getElementById("usersList");
             const { data: profiles, error } = await window.supabaseClient.from('profiles').select('*').order('created_at', { ascending: false });
@@ -281,6 +274,68 @@
                 list.appendChild(card);
             });
         }
+
+        // ---- CONVERSIONS (Jetons -> FCFA) ----
+        async function loadConversions() {
+            const list = document.getElementById("conversionSection");
+            const { data: conversions, error } = await window.supabaseClient.from('conversion_requests').select('*').eq('status', 'pending').order('created_at', { ascending: true });
+            
+            if (error) { list.innerHTML = `<p class="text-red-500">Erreur : ${error.message}</p>`; return; }
+            if (conversions.length === 0) { 
+                list.innerHTML = `<div class="bg-secondary p-6 rounded-2xl border border-[#143D33] text-center"><p class="text-sm text-gray-400">Aucune conversion en attente.</p></div>`; 
+                return; 
+            }
+
+            list.innerHTML = "";
+            conversions.forEach(c => {
+                const card = document.createElement("div");
+                card.className = "bg-secondary p-4 rounded-2xl border border-[#143D33]";
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-3">
+                        <p class="font-bold text-lg text-emerald">${c.tokens_amount.toLocaleString('fr-FR')} jetons</p>
+                        <span class="bg-yellow-500/20 text-yellow-500 text-xs px-2 py-1 rounded">Conversion</span>
+                    </div>
+                    <div class="bg-[#071A16] p-3 rounded-xl mb-3">
+                        <p class="text-xs text-gray-400 mb-1">Montant à créditer :</p>
+                        <p class="font-mono text-sm text-emerald">${c.fcfa_amount.toLocaleString('fr-FR')} FCFA</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="approveConversion('${c.id}', '${c.user_id}', ${c.fcfa_amount}, ${c.tokens_amount})" class="bg-emerald text-[#071A16] font-bold py-2 rounded-lg flex-1 text-sm">Approuver et Créditer</button>
+                        <button onclick="rejectConversion('${c.id}')" class="bg-red-500/20 text-red-500 font-bold py-2 rounded-lg flex-1 text-sm">Refuser</button>
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        window.approveConversion = async (id, userId, fcfaAmount, tokensAmount) => {
+            if (!confirm("Créditer " + fcfaAmount + " FCFA au membre ?")) return;
+
+            // 1. Mettre à jour le statut de la demande
+            await window.supabaseClient.from('conversion_requests').update({ status: 'approved' }).eq('id', id);
+
+            // 2. Créditer le vrai solde (ledger)
+            await window.supabaseClient.from('ledger_transactions').insert([{
+                user_id: userId, transaction_type: 'profit', amount: fcfaAmount, status: 'completed', description: 'Conversion de jetons gagnés'
+            }]);
+
+            // 3. Retirer les jetons utilisés
+            const { data: profile } = await window.supabaseClient.from('profiles').select('paper_balance').eq('id', userId).single();
+            const newPaperBalance = (profile.paper_balance || 0) - tokensAmount;
+            await window.supabaseClient.from('profiles').update({ paper_balance: newPaperBalance }).eq('id', userId);
+
+            // 4. Notifier le membre
+            await createNotification(userId, "Conversion approuvée", `Vos ${tokensAmount} jetons ont été convertis en ${fcfaAmount} FCFA.`, "system");
+
+            alert("Crédit effectué !");
+            await loadConversions();
+        };
+
+        window.rejectConversion = async (id) => {
+            if (!confirm("Refuser cette conversion ?")) return;
+            await window.supabaseClient.from('conversion_requests').update({ status: 'rejected' }).eq('id', id);
+            await loadConversions();
+        };
     </script>
 </body>
 </html>
