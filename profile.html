@@ -62,7 +62,6 @@
             </div>
             <div class="flex justify-between items-center py-2">
                 <span class="text-sm text-gray-400">Niveau</span>
-                <!-- ID ajouté ici pour le mettre à jour dynamiquement -->
                 <span id="profileLevel" class="bg-emerald/20 text-emerald text-xs px-2 py-1 rounded font-bold">...</span>
             </div>
             <div class="flex justify-between items-center py-2">
@@ -86,11 +85,25 @@
             <p id="referralCodeDisplay" class="text-2xl font-mono font-bold text-emerald tracking-wider">...</p>
         </div>
 
-        <div class="flex gap-2">
+        <div class="flex gap-2 mb-4">
             <input type="text" id="referralLink" class="flex-1 bg-[#071A16] border border-[#143D33] rounded-lg p-2 text-xs text-gray-300" readonly>
             <button id="copyBtn" class="bg-emerald text-[#071A16] font-bold px-3 rounded-lg text-sm flex items-center gap-1">
                 <i data-lucide="copy" class="w-4 h-4"></i>
             </button>
+        </div>
+
+        <!-- Gains de parrainage -->
+        <div class="bg-[#071A16] p-4 rounded-xl border border-[#143D33]">
+            <div class="flex justify-between items-center">
+                <div>
+                    <p class="text-xs text-gray-400">Gains de parrainage</p>
+                    <p id="referralEarnings" class="text-xl font-bold text-emerald mt-1">0 FCFA</p>
+                </div>
+                <div class="bg-emerald/20 p-2 rounded-lg">
+                    <i data-lucide="gift" class="w-6 h-6 text-emerald"></i>
+                </div>
+            </div>
+            <p class="text-[10px] text-gray-500 mt-2">Bonus unique versé à votre premier dépôt validé</p>
         </div>
     </div>
 
@@ -126,7 +139,6 @@
 
             const user = session.user;
             
-            // Récupérer le profil
             const { data: profile, error } = await window.supabaseClient
                 .from('profiles')
                 .select('*')
@@ -138,29 +150,35 @@
                 return;
             }
 
-            // Remplir les infos
             const fullName = profile.full_name || "Membre";
             document.getElementById("profileName").textContent = fullName;
             document.getElementById("profileEmail").textContent = profile.email;
             document.getElementById("profilePhone").textContent = profile.phone || "Non renseigné";
             document.getElementById("profileDate").textContent = new Date(profile.created_at).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
             
-            // Niveau
             document.getElementById("profileLevel").textContent = `Niveau ${profile.level || 'A'}`;
 
-            // Compter les filleuls
-            const { count, error: countError } = await window.supabaseClient
+            const { count } = await window.supabaseClient
                 .from('profiles')
                 .select('*', { count: 'exact', head: true })
                 .eq('referred_by', user.id);
             
             document.getElementById("profileReferrals").textContent = count || 0;
 
-            // Initiales
+            // Calculer les gains de parrainage
+            const { data: bonuses } = await window.supabaseClient
+                .from('referral_bonuses')
+                .select('amount');
+            
+            let totalEarnings = 0;
+            if (bonuses) {
+                bonuses.forEach(b => totalEarnings += Number(b.amount));
+            }
+            document.getElementById("referralEarnings").textContent = `${totalEarnings.toLocaleString('fr-FR')} FCFA`;
+
             const initials = fullName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
             document.getElementById("userInitials").textContent = initials;
 
-            // Code de parrainage
             document.getElementById("referralCodeDisplay").textContent = profile.referral_code;
             
             const baseUrl = window.location.origin + window.location.pathname.replace('profile.html', 'register.html');
