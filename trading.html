@@ -47,7 +47,6 @@
         .pair-btn { transition: all 0.2s; border-bottom: 2px solid transparent; }
         .pair-btn.active { color: #00C853; border-bottom-color: #00C853; font-weight: bold; }
         
-        /* Empêche la sélection de texte pendant le jeu */
         * { user-select: none; }
     </style>
 </head>
@@ -102,16 +101,16 @@
         <!-- Mise -->
         <div class="flex gap-3 mb-4">
             <div class="flex-1 bg-panel rounded-xl border border-[#1F2A3F] p-2 flex justify-between items-center">
-                <button onclick="adjustBet(-500)" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center bg-[#0B1220] rounded-md text-lg font-bold">-</button>
+                <button onclick="adjustBet(-1000)" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center bg-[#0B1220] rounded-md text-lg font-bold">-</button>
                 <div class="text-center">
                     <p class="text-[10px] text-gray-400">Mise (FCFA)</p>
-                    <input type="number" id="betAmount" value="1000" min="500" step="500" class="w-20 bg-transparent text-center text-xl font-bold text-white outline-none">
+                    <input type="number" id="betAmount" value="100" min="100" max="100000" step="100" class="w-24 bg-transparent text-center text-xl font-bold text-white outline-none">
                 </div>
-                <button onclick="adjustBet(500)" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center bg-[#0B1220] rounded-md text-lg font-bold">+</button>
+                <button onclick="adjustBet(1000)" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center bg-[#0B1220] rounded-md text-lg font-bold">+</button>
             </div>
             <div class="bg-panel rounded-xl border border-[#1F2A3F] p-2 flex flex-col justify-center items-center min-w-[80px]">
                 <p class="text-[10px] text-gray-400">Gain (+86%)</p>
-                <p class="text-profit font-bold text-sm" id="expectedGain">+860</p>
+                <p class="text-profit font-bold text-sm" id="expectedGain">+86</p>
             </div>
         </div>
 
@@ -154,7 +153,7 @@
         let currentPrice = 1.0780;
         let betDuration = 30;
         let candles = [];
-        let activeBets = [];
+        let activeBets = []; // Paris actifs chargés depuis Supabase
         let realBalance = 0; 
         
         let currentAsset = { name: 'EUR/USD', basePrice: 1.0780, volatility: 0.0003, precision: 4 };
@@ -168,6 +167,7 @@
             currentSession = session;
 
             await loadBalance();
+            await loadActiveBetsFromDB(); // Récupère les paris en cours au chargement
             
             setTimeout(() => {
                 setupCanvas();
@@ -181,7 +181,31 @@
             });
         });
 
-        // --- CHANGEMENT DE PAIRE (SANS RAFRAICHIR LA PAGE) ---
+        // --- CHARGEMENT DES PARIS DEPUIS LA BASE (PERSISTANCE) ---
+        async function loadActiveBetsFromDB() {
+            const { data: dbBets } = await window.supabaseClient
+                .from('active_trades')
+                .select('*')
+                .eq('status', 'active')
+                .order('created_at', { ascending: true });
+
+            if (dbBets) {
+                activeBets = dbBets.map(bet => {
+                    const createdTime = new Date(bet.created_at).getTime();
+                    return {
+                        id: bet.id,
+                        direction: bet.direction,
+                        amount: bet.amount,
+                        entryPrice: bet.entry_price,
+                        duration: bet.duration_seconds,
+                        resolveAt: createdTime + (bet.duration_seconds * 1000),
+                        asset: bet.asset_name
+                    };
+                });
+                updateActiveBetsUI();
+            }
+        }
+
         function changePair(name, basePrice, flag) {
             document.querySelectorAll('.pair-btn').forEach(btn => btn.classList.remove('active'));
             const btnId = 'pair' + name.replace('/', '').replace('$', '');
@@ -201,8 +225,6 @@
             currentAsset = { name, basePrice, volatility, precision };
             currentPrice = basePrice;
             
-            // On ne réinitialise PAS les paris en cours si on change de paire.
-            // Mais on vide les bougies et on en régénère.
             candles = [];
             generateCandles();
             drawChart();
@@ -338,7 +360,8 @@
             const input = document.getElementById("betAmount");
             let current = parseInt(input.value) || 0;
             let newVal = current + amount;
-            if (newVal < 500) newVal = 500;
+            if (newVal < 100) newVal = 100;
+            if (newVal > 100000) newVal = 100000;
             input.value = newVal;
             input.dispatchEvent(new Event('input'));
         }
@@ -347,9 +370,10 @@
             const betAmount = parseInt(document.getElementById("betAmount").value);
             
             if (betAmount > realBalance) { alert("Solde insuffisant."); return; }
-            if (betAmount < 500) { alert("Mise minimum : 500 FCFA."); return; }
+            if (betAmount < 100) { alert("Mise minimum : 100 FCFA."); return; }
+            if (betAmount > 100000) { alert("Mise maximum : 100 000 FCFA."); return; }
 
-            // Mise à jour du solde et journal comptable (sans recharger la page)
+            // 1. Déduire du solde
             realBalance -= betAmount;
             document.getElementById("realBalanceDisplay").textContent = `${realBalance.toLocaleString('fr-FR')} FCFA`;
             
@@ -357,17 +381,32 @@
                 user_id: currentSession.user.id, transaction_type: 'withdrawal', amount: betAmount, status: 'completed', description: 'Mise trading'
             }]);
 
-            const bet = {
-                id: Date.now(),
+            // 2. Enregistrer dans la base de données
+            const { data: insertedBet, error } = await window.supabaseClient.from('active_trades').insert([{
+                user_id: currentSession.user.id,
+                asset_name: currentAsset.name,
+                direction: direction,
+                amount: betAmount,
+                entry_price: currentPrice,
+                duration_seconds: betDuration
+            }]).select().single();
+
+            if (error) {
+                alert("Erreur de connexion. Veuillez réessayer.");
+                return;
+            }
+
+            // 3. Ajouter à l'interface
+            activeBets.push({
+                id: insertedBet.id,
                 direction: direction,
                 amount: betAmount,
                 entryPrice: currentPrice,
                 duration: betDuration,
-                resolveAt: Date.now() + (betDuration * 1000),
+                resolveAt: new Date(insertedBet.created_at).getTime() + (betDuration * 1000),
                 asset: currentAsset.name
-            };
+            });
 
-            activeBets.push(bet);
             drawChart();
             updateActiveBetsUI();
         }
@@ -406,7 +445,7 @@
                         </div>
                         <div>
                             <p class="text-xs text-white font-bold">${bet.amount.toLocaleString('fr-FR')} F</p>
-                            <p class="text-[10px] text-gray-400">${bet.asset} • Entrée : ${bet.entryPrice.toFixed(currentAsset.precision)}</p>
+                            <p class="text-[10px] text-gray-400">${bet.asset} • Entrée : ${bet.entryPrice.toFixed(4)}</p>
                         </div>
                     </div>
                     <div class="text-right">
@@ -423,14 +462,22 @@
             const isWinner = (bet.direction === 'higher' && finalPrice > bet.entryPrice) ||
                              (bet.direction === 'lower' && finalPrice < bet.entryPrice);
 
+            const status = isWinner ? 'won' : 'lost';
+            
+            // 1. Mettre à jour la base de données
+            await window.supabaseClient.from('active_trades').update({
+                status: status,
+                exit_price: finalPrice,
+                resolved_at: new Date()
+            }).eq('id', bet.id);
+
+            // 2. Traiter le gain
             if (isWinner) {
                 const gain = Math.floor(bet.amount * 1.86);
                 
-                // Créditer le solde local
                 realBalance += gain;
                 document.getElementById("realBalanceDisplay").textContent = `${realBalance.toLocaleString('fr-FR')} FCFA`;
                 
-                // Enregistrer dans le journal comptable
                 await window.supabaseClient.from('ledger_transactions').insert([{
                     user_id: currentSession.user.id, transaction_type: 'profit', amount: gain, status: 'completed', description: 'Gain trading'
                 }]);
