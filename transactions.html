@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Transactions | INVEST+</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #071A16; color: #FFFFFF; }
+        .bg-emerald { background-color: #00D68F; }
+        .text-emerald { color: #00D68F; }
+        .bg-secondary { background-color: #0B3027; }
+        .border-custom { border-color: #143D33; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-5 pt-8 pb-24">
+
+    <!-- En-tête -->
+    <div class="flex items-center gap-4 mb-6">
+        <a href="dashboard.html" class="bg-[#143D33] p-2 rounded-full text-gray-400 hover:text-white">
+            <i data-lucide="arrow-left" class="w-5 h-5"></i>
+        </a>
+        <h1 class="text-xl font-bold">Historique des transactions</h1>
+    </div>
+
+    <!-- Filtres (visuels pour l'instant) -->
+    <div class="flex gap-2 mb-6 overflow-x-auto pb-2">
+        <button class="bg-emerald text-[#071A16] font-bold py-1.5 px-4 rounded-full text-xs whitespace-nowrap">Tout</button>
+        <button class="bg-[#143D33] text-white font-medium py-1.5 px-4 rounded-full text-xs whitespace-nowrap">Dépôts</button>
+        <button class="bg-[#143D33] text-white font-medium py-1.5 px-4 rounded-full text-xs whitespace-nowrap">Retraits</button>
+    </div>
+
+    <!-- Liste des transactions -->
+    <div id="transactionsList" class="flex flex-col gap-3">
+        <div class="text-center text-gray-400 py-10">
+            <i data-lucide="loader-2" class="w-8 h-8 mx-auto mb-2 animate-spin"></i>
+            <p>Chargement de votre historique...</p>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            const { data: { session } } = await window.supabaseClient.auth.getSession();
+            if (!session) {
+                window.location.href = "login.html";
+                return;
+            }
+
+            const list = document.getElementById("transactionsList");
+
+            // 1. Récupérer les dépôts
+            const { data: deposits } = await window.supabaseClient
+                .from('deposit_requests')
+                .select('*');
+
+            // 2. Récupérer les retraits
+            const { data: withdrawals } = await window.supabaseClient
+                .from('withdrawal_requests')
+                .select('*');
+
+            // 3. Fusionner les deux listes
+            let allTransactions = [];
+
+            if (deposits) {
+                deposits.forEach(d => {
+                    allTransactions.push({
+                        type: 'deposit',
+                        amount: d.amount,
+                        status: d.status,
+                        date: new Date(d.created_at),
+                        ref: d.transaction_reference,
+                        method: 'Dépôt'
+                    });
+                });
+            }
+
+            if (withdrawals) {
+                withdrawals.forEach(w => {
+                    allTransactions.push({
+                        type: 'withdrawal',
+                        amount: w.amount,
+                        status: w.status,
+                        date: new Date(w.created_at),
+                        ref: w.beneficiary_number,
+                        method: w.payment_method
+                    });
+                });
+            }
+
+            // 4. Trier par date (du plus récent au plus ancien)
+            allTransactions.sort((a, b) => b.date - a.date);
+
+            // 5. Afficher
+            if (allTransactions.length === 0) {
+                list.innerHTML = `
+                    <div class="bg-secondary p-6 rounded-2xl border border-[#143D33] text-center">
+                        <div class="bg-[#143D33] w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-gray-400">
+                            <i data-lucide="inbox" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm text-gray-400">Aucune transaction pour le moment.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            list.innerHTML = "";
+            allTransactions.forEach(tx => {
+                // Configuration selon le type
+                const isDeposit = tx.type === 'deposit';
+                const icon = isDeposit ? 'arrow-down-left' : 'arrow-up-right';
+                const iconBg = isDeposit ? 'bg-emerald/10 text-emerald' : 'bg-red-500/10 text-red-400';
+                const sign = isDeposit ? '+' : '-';
+                const amountColor = isDeposit ? 'text-emerald' : 'text-white';
+
+                // Configuration selon le statut
+                let statusColor = "text-yellow-500", statusText = "En attente";
+                if (tx.status === 'approved') { statusColor = "text-blue-400"; statusText = "Approuvé"; }
+                if (tx.status === 'paid') { statusColor = "text-emerald"; statusText = "Payé"; }
+                if (tx.status === 'rejected') { statusColor = "text-red-500"; statusText = "Refusé"; }
+                if (tx.status === 'cancelled') { statusColor = "text-gray-500"; statusText = "Annulé"; }
+
+                const dateStr = tx.date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+                const item = document.createElement("div");
+                item.className = "bg-secondary p-4 rounded-2xl border border-[#143D33] flex justify-between items-center";
+                item.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="${iconBg} p-2.5 rounded-full">
+                            <i data-lucide="${icon}" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <p class="font-medium text-sm capitalize">${tx.method}</p>
+                            <p class="text-xs text-gray-400">${dateStr}</p>
+                            <p class="text-xs ${statusColor} mt-0.5">${statusText}</p>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <p class="font-bold text-sm ${amountColor}">${sign}${tx.amount.toLocaleString('fr-FR')} F</p>
+                        <p class="text-[10px] text-gray-500 mt-1 truncate w-20">${tx.ref}</p>
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+            
+            lucide.createIcons();
+        });
+    </script>
+</body>
+</html>
