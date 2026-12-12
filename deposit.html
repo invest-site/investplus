@@ -14,7 +14,6 @@
         .bg-emerald { background-color: #00D68F; }
         .text-emerald { color: #00D68F; }
         .bg-secondary { background-color: #0B3027; }
-        .border-custom { border-color: #143D33; }
         .input-style {
             width: 100%; background-color: #071A16; border: 1px solid #143D33;
             border-radius: 0.75rem; padding: 0.875rem; color: white; font-size: 0.875rem;
@@ -34,10 +33,6 @@
         </a>
         <h1 class="text-xl font-bold">Effectuer un dépôt</h1>
     </div>
-
-    <p class="text-gray-400 text-sm mb-6">
-        Sélectionnez le montant de votre dépôt, effectuez le paiement via le lien fourni, puis saisissez votre référence de transaction.
-    </p>
 
     <form id="depositForm" class="flex flex-col gap-6">
         
@@ -59,7 +54,6 @@
 
         <div>
             <h2 class="text-sm font-semibold mb-2">2. Référence de transaction</h2>
-            <label class="text-xs text-gray-400 ml-1 mb-1 block">Saisissez le numéro de reçu ou la référence de votre paiement</label>
             <input type="text" id="txRef" class="input-style" placeholder="Ex: MP240812.1234.A56789" required>
         </div>
 
@@ -75,34 +69,65 @@
     <script>
         lucide.createIcons();
 
-        // Liste des formules standard
-        const packages = [
-            { id: 'essentiel', name: 'Essentiel', amount: 3000 },
-            { id: 'standard', name: 'Standard', amount: 5000 },
-            { id: 'avance', name: 'Avancé', amount: 9000 },
-            { id: 'premium', name: 'Premium', amount: 18000 }
-        ];
-
         document.addEventListener("DOMContentLoaded", async () => {
             const { data: { session } } = await window.supabaseClient.auth.getSession();
             if (!session) { window.location.href = "login.html"; return; }
 
-            // Récupérer les paramètres de l'URL (ex: deposit.html?product=Pack&amount=3000)
             const urlParams = new URLSearchParams(window.location.search);
             const productName = urlParams.get('product');
-            const amountFromUrl = urlParams.get('amount');
+            const amountFromUrl = parseInt(urlParams.get('amount')) || 0;
 
-            // Générer les cartes
             const grid = document.getElementById("packagesGrid");
             const amountInput = document.getElementById("selectedAmount");
 
-            packages.forEach(pkg => {
+            // 1. On charge d'abord les produits depuis la base de données
+            const { data: dbProducts } = await window.supabaseClient.from('financial_products').select('*').eq('is_active', true).order('minimum_amount', { ascending: true });
+
+            // 2. On crée une liste combinée (les produits de la BDD + les 4 formules standards par défaut)
+            let allPackages = [];
+            
+            // Ajouter les produits de la BDD
+            if (dbProducts) {
+                dbProducts.forEach(p => {
+                    // Éviter les doublons de noms
+                    if (!allPackages.find(x => x.amount === p.minimum_amount && x.name === p.name)) {
+                        allPackages.push({ name: p.name, amount: p.minimum_amount });
+                    }
+                });
+            }
+
+            // Ajouter les formules de base si elles n'y sont pas déjà
+            const basePackages = [
+                { name: 'Essentiel', amount: 3000 },
+                { name: 'Standard', amount: 5000 },
+                { name: 'Avancé', amount: 9000 },
+                { name: 'Premium', amount: 18000 }
+            ];
+            basePackages.forEach(bp => {
+                if (!allPackages.find(x => x.amount === bp.amount)) {
+                    allPackages.push(bp);
+                }
+            });
+
+            // Trier par montant
+            allPackages.sort((a, b) => a.amount - b.amount);
+
+            // 3. Générer les cartes
+            allPackages.forEach(pkg => {
                 const card = document.createElement("div");
                 card.className = "package-card bg-secondary p-4 rounded-2xl text-center";
+                
+                // Si c'est le produit cliqué depuis la page Marchés, on le sélectionne d'office
+                if (amountFromUrl === pkg.amount) {
+                    card.classList.add("selected");
+                    amountInput.value = pkg.amount;
+                }
+
                 card.innerHTML = `
                     <p class="text-xs text-gray-400 mb-1">${pkg.name}</p>
                     <p class="text-lg font-bold">${pkg.amount.toLocaleString('fr-FR')} F</p>
                 `;
+                
                 card.onclick = () => {
                     document.querySelectorAll('.package-card').forEach(c => c.classList.remove('selected'));
                     card.classList.add('selected');
@@ -111,30 +136,7 @@
                 grid.appendChild(card);
             });
 
-            // Si on vient de la page "Marchés", on pré-sélectionne la formule correspondante
-            if (productName && amountFromUrl) {
-                const matchingPkg = packages.find(p => p.amount == amountFromUrl);
-                if (matchingPkg) {
-                    // Sélectionner visuellement la carte
-                    const cards = document.querySelectorAll('.package-card');
-                    const index = packages.indexOf(matchingPkg);
-                    cards[index].classList.add('selected');
-                    amountInput.value = matchingPkg.amount;
-                } else {
-                    // Si le montant n'est pas dans les 4 formules (ex: produit personnalisé)
-                    // On ajoute une carte "Produit"
-                    const customCard = document.createElement("div");
-                    customCard.className = "package-card selected col-span-2 bg-secondary p-4 rounded-2xl text-center";
-                    customCard.innerHTML = `
-                        <p class="text-xs text-emerald mb-1">${productName}</p>
-                        <p class="text-lg font-bold">${parseInt(amountFromUrl).toLocaleString('fr-FR')} F</p>
-                    `;
-                    grid.appendChild(customCard);
-                    amountInput.value = amountFromUrl;
-                }
-            }
-
-            // Gérer la soumission
+            // 4. Gérer la soumission
             const form = document.getElementById("depositForm");
             const submitBtn = document.getElementById("submitBtn");
             const btnText = document.getElementById("btnText");
@@ -160,7 +162,7 @@
                 btnText.textContent = "Envoi en cours...";
                 loader.classList.remove("hidden");
 
-                const { data, error } = await window.supabaseClient
+                const { error } = await window.supabaseClient
                     .from('deposit_requests')
                     .insert([{ 
                         user_id: session.user.id, 
@@ -183,7 +185,7 @@
                     successMsg.textContent = "Demande soumise avec succès ! En attente de validation.";
                     successMsg.classList.remove("hidden");
                     form.reset();
-                    document.querySelectorAll('.package-card').forEach(c => c.classList.remove('selected'));
+                    document.querySelectorAll('.package-card').forEach(c => c.classList.remove("selected"));
                     
                     setTimeout(() => {
                         window.location.href = "dashboard.html";
