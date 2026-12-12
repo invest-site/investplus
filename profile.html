@@ -16,7 +16,6 @@
         .bg-secondary { background-color: #0B3027; }
         .border-custom { border-color: #143D33; }
 
-        /* Barre de navigation du bas */
         .bottom-nav {
             position: fixed; bottom: 0; left: 0; right: 0;
             background-color: #0B3027; border-top: 1px solid #143D33;
@@ -34,7 +33,6 @@
 </head>
 <body class="min-h-screen flex flex-col p-5 pt-8">
 
-    <!-- En-tête -->
     <div class="flex items-center gap-4 mb-6">
         <a href="dashboard.html" class="bg-[#143D33] p-2 rounded-full text-gray-400 hover:text-white">
             <i data-lucide="arrow-left" class="w-5 h-5"></i>
@@ -42,7 +40,6 @@
         <h1 class="text-xl font-bold">Mon Profil</h1>
     </div>
 
-    <!-- Avatar et Nom -->
     <div class="flex flex-col items-center mb-8">
         <div class="w-20 h-20 bg-emerald rounded-full flex items-center justify-center text-[#071A16] text-2xl font-bold mb-3">
             <span id="userInitials">?</span>
@@ -51,7 +48,6 @@
         <p id="profileEmail" class="text-sm text-gray-400">...</p>
     </div>
 
-    <!-- Informations -->
     <div class="bg-secondary rounded-2xl border border-[#143D33] p-4 mb-6">
         <h3 class="text-sm font-semibold mb-3 text-gray-400 uppercase tracking-wider">Informations personnelles</h3>
         
@@ -66,12 +62,16 @@
             </div>
             <div class="flex justify-between items-center py-2">
                 <span class="text-sm text-gray-400">Niveau</span>
-                <span class="bg-emerald/20 text-emerald text-xs px-2 py-1 rounded font-bold">Niveau A</span>
+                <!-- ID ajouté ici pour le mettre à jour dynamiquement -->
+                <span id="profileLevel" class="bg-emerald/20 text-emerald text-xs px-2 py-1 rounded font-bold">...</span>
+            </div>
+            <div class="flex justify-between items-center py-2">
+                <span class="text-sm text-gray-400">Filleuls</span>
+                <span id="profileReferrals" class="text-sm font-medium">...</span>
             </div>
         </div>
     </div>
 
-    <!-- Parrainage -->
     <div class="bg-secondary rounded-2xl border border-[#143D33] p-4 mb-6 relative overflow-hidden">
         <div class="absolute -top-10 -right-10 w-32 h-32 bg-emerald opacity-10 blur-3xl rounded-full"></div>
         
@@ -81,13 +81,11 @@
         
         <p class="text-xs text-gray-400 mb-3">Partagez votre code avec vos amis.</p>
         
-        <!-- Code de parrainage -->
         <div class="bg-[#071A16] p-4 rounded-xl border border-[#143D33] mb-3 text-center">
             <p class="text-xs text-gray-400 mb-1">Votre code unique</p>
             <p id="referralCodeDisplay" class="text-2xl font-mono font-bold text-emerald tracking-wider">...</p>
         </div>
 
-        <!-- Lien de partage -->
         <div class="flex gap-2">
             <input type="text" id="referralLink" class="flex-1 bg-[#071A16] border border-[#143D33] rounded-lg p-2 text-xs text-gray-300" readonly>
             <button id="copyBtn" class="bg-emerald text-[#071A16] font-bold px-3 rounded-lg text-sm flex items-center gap-1">
@@ -96,12 +94,10 @@
         </div>
     </div>
 
-    <!-- Bouton Déconnexion -->
     <button id="logoutBtn" class="bg-red-500/10 text-red-500 font-medium py-3 rounded-xl w-full mt-auto flex items-center justify-center gap-2 mb-4">
         <i data-lucide="log-out" class="w-4 h-4"></i> Se déconnecter
     </button>
 
-    <!-- BARRE DE NAVIGATION DU BAS -->
     <nav class="bottom-nav">
         <a href="dashboard.html" class="nav-item">
             <i data-lucide="home"></i>
@@ -130,7 +126,7 @@
 
             const user = session.user;
             
-            // Récupérer le profil depuis la table 'profiles'
+            // Récupérer le profil
             const { data: profile, error } = await window.supabaseClient
                 .from('profiles')
                 .select('*')
@@ -149,6 +145,17 @@
             document.getElementById("profilePhone").textContent = profile.phone || "Non renseigné";
             document.getElementById("profileDate").textContent = new Date(profile.created_at).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
             
+            // Niveau
+            document.getElementById("profileLevel").textContent = `Niveau ${profile.level || 'A'}`;
+
+            // Compter les filleuls
+            const { count, error: countError } = await window.supabaseClient
+                .from('profiles')
+                .select('*', { count: 'exact', head: true })
+                .eq('referred_by', user.id);
+            
+            document.getElementById("profileReferrals").textContent = count || 0;
+
             // Initiales
             const initials = fullName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
             document.getElementById("userInitials").textContent = initials;
@@ -156,16 +163,14 @@
             // Code de parrainage
             document.getElementById("referralCodeDisplay").textContent = profile.referral_code;
             
-            // Génération du lien
             const baseUrl = window.location.origin + window.location.pathname.replace('profile.html', 'register.html');
             const fullLink = `${baseUrl}?ref=${profile.referral_code}`;
             document.getElementById("referralLink").value = fullLink;
 
-            // Copier le lien
             document.getElementById("copyBtn").addEventListener("click", async () => {
                 try {
                     await navigator.clipboard.writeText(fullLink);
-                    alert("Lien copié dans le presse-papiers !");
+                    alert("Lien copié !");
                 } catch (err) {
                     const input = document.getElementById("referralLink");
                     input.select();
@@ -174,7 +179,6 @@
                 }
             });
 
-            // Déconnexion
             document.getElementById("logoutBtn").addEventListener("click", async () => {
                 await window.supabaseClient.auth.signOut();
                 window.location.href = "index.html";
