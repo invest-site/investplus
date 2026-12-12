@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Trading Simulator | INVEST+</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #071A16; color: #FFFFFF; padding-bottom: 80px; }
+        .bg-emerald { background-color: #00D68F; }
+        .text-emerald { color: #00D68F; }
+        .bg-secondary { background-color: #0B3027; }
+        .border-custom { border-color: #143D33; }
+
+        .bottom-nav {
+            position: fixed; bottom: 0; left: 0; right: 0;
+            background-color: #0B3027; border-top: 1px solid #143D33;
+            display: flex; justify-content: space-around; align-items: center;
+            padding: 10px 0 20px 0; z-index: 50;
+        }
+        .nav-item {
+            display: flex; flex-direction: column; align-items: center;
+            color: #8A9B96; font-size: 10px; text-decoration: none;
+            gap: 4px; transition: color 0.2s;
+        }
+        .nav-item.active { color: #00D68F; }
+        .nav-item svg { width: 22px; height: 22px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-5 pt-8 pb-28">
+
+    <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-3">
+            <a href="dashboard.html" class="bg-[#143D33] p-2 rounded-full text-gray-400 hover:text-white">
+                <i data-lucide="arrow-left" class="w-5 h-5"></i>
+            </a>
+            <h1 class="text-lg font-bold">Simulateur de Trading</h1>
+        </div>
+        <div class="text-right">
+            <p class="text-[10px] text-gray-400">Jetons</p>
+            <p id="paperBalanceDisplay" class="text-emerald font-bold">...</p>
+        </div>
+    </div>
+
+    <!-- Graphique simulé -->
+    <div class="bg-secondary rounded-2xl border border-[#143D33] p-4 mb-4 relative h-64 flex flex-col justify-between overflow-hidden">
+        <div class="flex justify-between items-center text-xs text-gray-400">
+            <span>EUR/USD (Simulé)</span>
+            <span id="priceDisplay" class="font-mono text-white">1.0780</span>
+        </div>
+        
+        <!-- Canvas pour le graphique -->
+        <canvas id="chartCanvas" class="w-full h-full absolute inset-0"></canvas>
+        
+        <div class="relative z-10 flex justify-between items-end">
+            <div class="bg-black/50 backdrop-blur px-2 py-1 rounded text-[10px] text-gray-300">Temps réel</div>
+            <div id="countdownDisplay" class="bg-red-500/20 text-red-400 px-2 py-1 rounded text-[10px] font-mono">30s</div>
+        </div>
+    </div>
+
+    <!-- Mise -->
+    <div class="bg-secondary p-4 rounded-2xl border border-[#143D33] mb-4 flex gap-3 items-center">
+        <div class="flex-1">
+            <p class="text-xs text-gray-400 mb-1">Montant de la mise (jetons)</p>
+            <input type="number" id="betAmount" value="100" min="10" step="10" class="w-full bg-[#071A16] border border-[#143D33] rounded-lg p-2 text-sm text-white">
+        </div>
+        <div class="bg-[#071A16] p-2 rounded-lg border border-[#143D33] text-center min-w-[70px]">
+            <p class="text-[10px] text-gray-400">Gain pot.</p>
+            <p class="text-emerald text-xs font-bold">+86%</p>
+        </div>
+    </div>
+
+    <!-- Boutons de pari -->
+    <div class="flex gap-3 mb-6">
+        <button id="btnLower" class="bg-red-500 text-white font-bold py-4 rounded-xl flex-1 flex items-center justify-center gap-2 shadow-lg shadow-red-500/20">
+            <i data-lucide="arrow-down-right" class="w-5 h-5"></i> Plus bas
+        </button>
+        <button id="btnHigher" class="bg-emerald text-[#071A16] font-bold py-4 rounded-xl flex-1 flex items-center justify-center gap-2 shadow-lg shadow-emerald/20">
+            <i data-lucide="arrow-up-right" class="w-5 h-5"></i> Plus haut
+        </button>
+    </div>
+
+    <!-- Demande de conversion -->
+    <div class="bg-secondary p-4 rounded-2xl border border-[#143D33]">
+        <h3 class="font-bold text-sm mb-2 flex items-center gap-2">
+            <i data-lucide="repeat" class="w-4 h-4 text-emerald"></i> Convertir des jetons
+        </h3>
+        <p class="text-[10px] text-gray-400 mb-3">Demandez à l'administrateur de convertir vos jetons gagnés en argent réel (1 000 jetons = 100 FCFA).</p>
+        <form id="conversionForm" class="flex gap-2">
+            <input type="number" id="convertAmount" class="flex-1 bg-[#071A16] border border-[#143D33] rounded-lg p-2 text-sm text-white" placeholder="Nb de jetons" min="1000" step="100" required>
+            <button type="submit" class="bg-emerald text-[#071A16] font-bold px-4 rounded-lg text-sm">Demander</button>
+        </form>
+        <p id="conversionMsg" class="text-xs text-center mt-2 hidden"></p>
+    </div>
+
+    <!-- Historique des demandes -->
+    <div class="mt-6">
+        <h3 class="font-bold text-sm mb-3">Mes demandes de conversion</h3>
+        <div id="conversionList" class="flex flex-col gap-2">
+            <p class="text-xs text-gray-500 text-center py-2">Aucune demande.</p>
+        </div>
+    </div>
+
+    <!-- BARRE DE NAVIGATION DU BAS -->
+    <nav class="bottom-nav">
+        <a href="dashboard.html" class="nav-item">
+            <i data-lucide="home"></i>
+            <span>Accueil</span>
+        </a>
+        <a href="markets.html" class="nav-item">
+            <i data-lucide="trending-up"></i>
+            <span>Marchés</span>
+        </a>
+        <a href="trading.html" class="nav-item active">
+            <i data-lucide="gamepad-2"></i>
+            <span>Simu</span>
+        </a>
+        <a href="transactions.html" class="nav-item">
+            <i data-lucide="history"></i>
+            <span>Historique</span>
+        </a>
+        <a href="profile.html" class="nav-item">
+            <i data-lucide="user"></i>
+            <span>Profil</span>
+        </a>
+    </nav>
+
+    <script>
+        lucide.createIcons();
+
+        let currentSession = null;
+        let currentPrice = 1.0780;
+        let chartData = [];
+        let isPlaying = false;
+        let currentBet = null;
+        let countdownInterval;
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            const { data: { session } } = await window.supabaseClient.auth.getSession();
+            if (!session) { window.location.href = "login.html"; return; }
+            currentSession = session;
+
+            await loadBalance();
+            await loadConversions();
+            initChart();
+
+            document.getElementById("btnLower").addEventListener("click", () => placeBet('lower'));
+            document.getElementById("btnHigher").addEventListener("click", () => placeBet('higher'));
+
+            document.getElementById("conversionForm").addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const tokens = parseInt(document.getElementById("convertAmount").value);
+                const msg = document.getElementById("conversionMsg");
+                
+                if (tokens < 1000) { alert("Minimum 1 000 jetons."); return; }
+                const currentBalance = parseInt(document.getElementById("paperBalanceDisplay").textContent);
+                if (tokens > currentBalance) { alert("Vous n'avez pas assez de jetons."); return; }
+
+                const fcfa = tokens / 10; // 1000 jetons = 100 FCFA
+
+                const { error } = await window.supabaseClient.from('conversion_requests').insert([{
+                    user_id: currentSession.user.id, tokens_amount: tokens, fcfa_amount: fcfa
+                }]);
+
+                if (error) {
+                    msg.textContent = "Erreur : " + error.message;
+                    msg.className = "text-xs text-center mt-2 text-red-500";
+                } else {
+                    msg.textContent = "Demande envoyée à l'administrateur !";
+                    msg.className = "text-xs text-center mt-2 text-emerald";
+                    document.getElementById("convertAmount").value = "";
+                    await loadConversions();
+                }
+                msg.classList.remove("hidden");
+            });
+        });
+
+        async function loadBalance() {
+            const { data: profile } = await window.supabaseClient.from('profiles').select('paper_balance').eq('id', currentSession.user.id).single();
+            document.getElementById("paperBalanceDisplay").textContent = (profile.paper_balance || 0).toLocaleString('fr-FR');
+        }
+
+        // Simulation du graphique (canvas)
+        const canvas = document.getElementById("chartCanvas");
+        const ctx = canvas.getContext("2d");
+        function initChart() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+            for (let i = 0; i < 20; i++) chartData.push(1.0780 + (Math.random() - 0.5) * 0.0004);
+            drawChart();
+        }
+
+        function drawChart() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.beginPath();
+            ctx.strokeStyle = "#00D68F";
+            ctx.lineWidth = 2;
+            chartData.forEach((val, i) => {
+                const x = (i / (chartData.length - 1)) * w;
+                const y = h - ((val - 1.0775) / 0.0010) * h;
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+        }
+
+        // Animation du graphique et du prix
+        setInterval(() => {
+            if (isPlaying) return;
+            const newPrice = currentPrice + (Math.random() - 0.5) * 0.0002;
+            chartData.push(newPrice);
+            if (chartData.length > 30) chartData.shift();
+            currentPrice = newPrice;
+            document.getElementById("priceDisplay").textContent = currentPrice.toFixed(4);
+            drawChart();
+        }, 500);
+
+        async function placeBet(direction) {
+            if (isPlaying) return;
+            const bet = parseInt(document.getElementById("betAmount").value);
+            const balance = parseInt(document.getElementById("paperBalanceDisplay").textContent.replace(/\s/g, ''));
+            
+            if (bet > balance) { alert("Fonds insuffisants."); return; }
+            if (bet < 10) { alert("Mise minimum : 10 jetons."); return; }
+
+            isPlaying = true;
+            currentBet = { direction: direction, amount: bet, entryPrice: currentPrice };
+            
+            // Déduire la mise temporairement
+            await updateBalance(-bet);
+
+            // Compte à rebours
+            let timeLeft = 30;
+            document.getElementById("countdownDisplay").textContent = timeLeft + "s";
+            document.getElementById("btnHigher").disabled = true;
+            document.getElementById("btnLower").disabled = true;
+            document.getElementById("btnHigher").classList.add("opacity-50");
+            document.getElementById("btnLower").classList.add("opacity-50");
+
+            countdownInterval = setInterval(async () => {
+                timeLeft--;
+                document.getElementById("countdownDisplay").textContent = timeLeft + "s";
+                
+                // Simuler le mouvement du prix pendant 30s
+                currentPrice += (Math.random() - 0.5) * 0.0004;
+                chartData.push(currentPrice);
+                if (chartData.length > 30) chartData.shift();
+                document.getElementById("priceDisplay").textContent = currentPrice.toFixed(4);
+                drawChart();
+
+                if (timeLeft <= 0) {
+                    clearInterval(countdownInterval);
+                    await resolveBet();
+                }
+            }, 1000);
+        }
+
+        async function resolveBet() {
+            const finalPrice = currentPrice;
+            const isWinner = (currentBet.direction === 'higher' && finalPrice > currentBet.entryPrice) ||
+                             (currentBet.direction === 'lower' && finalPrice < currentBet.entryPrice);
+
+            if (isWinner) {
+                const gain = Math.floor(currentBet.amount * 1.86);
+                await updateBalance(gain);
+                alert(`Gagné ! Vous avez gagné ${gain.toLocaleString('fr-FR')} jetons.`);
+            } else {
+                alert("Perdu ! Votre mise est déduite.");
+            }
+
+            // Réinitialiser
+            isPlaying = false;
+            currentBet = null;
+            document.getElementById("btnHigher").disabled = false;
+            document.getElementById("btnLower").disabled = false;
+            document.getElementById("btnHigher").classList.remove("opacity-50");
+            document.getElementById("btnLower").classList.remove("opacity-50");
+            document.getElementById("countdownDisplay").textContent = "30s";
+        }
+
+        async function updateBalance(amount) {
+            const { data: profile } = await window.supabaseClient.from('profiles').select('paper_balance').eq('id', currentSession.user.id).single();
+            const newBalance = (profile.paper_balance || 0) + amount;
+            await window.supabaseClient.from('profiles').update({ paper_balance: newBalance }).eq('id', currentSession.user.id);
+            document.getElementById("paperBalanceDisplay").textContent = newBalance.toLocaleString('fr-FR');
+        }
+
+        async function loadConversions() {
+            const list = document.getElementById("conversionList");
+            const { data } = await window.supabaseClient.from('conversion_requests').select('*').order('created_at', { ascending: false });
+            
+            if (!data || data.length === 0) { list.innerHTML = '<p class="text-xs text-gray-500 text-center py-2">Aucune demande.</p>'; return; }
+            
+            list.innerHTML = "";
+            data.forEach(c => {
+                let color = "text-yellow-500", text = "En attente";
+                if (c.status === 'approved') { color = "text-emerald"; text = "Approuvée"; }
+                if (c.status === 'rejected') { color = "text-red-500"; text = "Refusée"; }
+                
+                const div = document.createElement("div");
+                div.className = "bg-secondary p-3 rounded-xl border border-[#143D33] flex justify-between items-center text-sm";
+                div.innerHTML = `<div><p class="font-bold">${c.tokens_amount.toLocaleString('fr-FR')} jetons</p><p class="text-xs text-gray-400">${c.fcfa_amount.toLocaleString('fr-FR')} FCFA</p></div><span class="${color} text-xs">${text}</span>`;
+                list.appendChild(div);
+            });
+        }
+    </script>
+</body>
+</html>
