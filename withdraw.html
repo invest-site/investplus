@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Retrait | INVEST+</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #071A16; color: #FFFFFF; }
+        .bg-emerald { background-color: #00D68F; }
+        .text-emerald { color: #00D68F; }
+        .bg-secondary { background-color: #0B3027; }
+        .border-custom { border-color: #143D33; }
+        .input-style {
+            width: 100%; background-color: #071A16; border: 1px solid #143D33;
+            border-radius: 0.75rem; padding: 0.875rem; color: white; font-size: 0.875rem;
+            outline: none; transition: border 0.2s;
+        }
+        .input-style:focus { border-color: #00D68F; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-5 pt-8 pb-24">
+
+    <!-- En-tête -->
+    <div class="flex items-center gap-4 mb-6">
+        <a href="dashboard.html" class="bg-[#143D33] p-2 rounded-full text-gray-400 hover:text-white">
+            <i data-lucide="arrow-left" class="w-5 h-5"></i>
+        </a>
+        <h1 class="text-xl font-bold">Demander un retrait</h1>
+    </div>
+
+    <!-- Info mardi -->
+    <div class="bg-secondary p-4 rounded-2xl border border-[#143D33] mb-6 flex items-start gap-3">
+        <i data-lucide="calendar" class="w-5 h-5 text-emerald flex-shrink-0 mt-0.5"></i>
+        <div>
+            <p class="text-sm font-medium">Traitement le mardi</p>
+            <p class="text-xs text-gray-400 mt-1">Les demandes sont traitées chaque mardi selon les liquidités disponibles.</p>
+        </div>
+    </div>
+
+    <!-- Formulaire -->
+    <form id="withdrawForm" class="flex flex-col gap-4">
+        
+        <div>
+            <label class="text-xs text-gray-400 ml-1 mb-1 block">Montant à retirer (FCFA)</label>
+            <input type="number" id="amount" class="input-style" placeholder="Ex: 5000" required min="1000" step="500">
+            <p class="text-xs text-gray-500 mt-1 ml-1">Solde disponible : <span id="availableBalance">...</span> FCFA</p>
+        </div>
+
+        <div>
+            <label class="text-xs text-gray-400 ml-1 mb-1 block">Moyen de paiement</label>
+            <select id="paymentMethod" class="input-style" required>
+                <option value="">Sélectionnez...</option>
+                <option value="Orange Money">Orange Money</option>
+                <option value="MTN MoMo">MTN MoMo</option>
+                <option value="Moov Money">Moov Money</option>
+                <option value="Wave">Wave</option>
+                <option value="Virement bancaire">Virement bancaire</option>
+            </select>
+        </div>
+
+        <div>
+            <label class="text-xs text-gray-400 ml-1 mb-1 block">Numéro du bénéficiaire</label>
+            <input type="tel" id="beneficiaryNumber" class="input-style" placeholder="Ex: +225 01 02 03 04 05" required>
+        </div>
+
+        <div>
+            <label class="text-xs text-gray-400 ml-1 mb-1 block">Nom du bénéficiaire</label>
+            <input type="text" id="beneficiaryName" class="input-style" placeholder="Nom complet" required>
+        </div>
+
+        <button type="submit" id="submitBtn" class="bg-emerald text-[#071A16] font-bold py-4 rounded-xl w-full flex justify-center items-center mt-4">
+            <span id="btnText">Soumettre la demande</span>
+            <i data-lucide="loader-2" id="loader" class="w-5 h-5 animate-spin hidden ml-2"></i>
+        </button>
+
+        <p id="errorMsg" class="text-red-500 text-sm text-center hidden"></p>
+        <p id="successMsg" class="text-emerald text-sm text-center hidden"></p>
+    </form>
+
+    <!-- Historique des retraits -->
+    <div class="mt-10">
+        <h2 class="text-lg font-semibold mb-4">Mes demandes de retrait</h2>
+        <div id="withdrawalList" class="flex flex-col gap-3">
+            <div class="text-center text-gray-400 py-6 text-sm">
+                <i data-lucide="loader-2" class="w-6 h-6 mx-auto mb-2 animate-spin"></i>
+                Chargement...
+            </div>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        let currentUser = null;
+        let currentBalance = 0;
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            const { data: { session } } = await window.supabaseClient.auth.getSession();
+            if (!session) { window.location.href = "login.html"; return; }
+            currentUser = session.user;
+
+            // Charger le solde
+            const { data: txs } = await window.supabaseClient
+                .from('ledger_transactions')
+                .select('amount, transaction_type')
+                .eq('status', 'completed');
+
+            currentBalance = 0;
+            if (txs) {
+                txs.forEach(tx => {
+                    if (tx.transaction_type === 'deposit' || tx.transaction_type === 'profit') currentBalance += Number(tx.amount);
+                    if (tx.transaction_type === 'withdrawal') currentBalance -= Number(tx.amount);
+                });
+            }
+            document.getElementById("availableBalance").textContent = currentBalance.toLocaleString('fr-FR');
+
+            // Charger l'historique
+            await loadHistory();
+
+            // Gérer le formulaire
+            const form = document.getElementById("withdrawForm");
+            const submitBtn = document.getElementById("submitBtn");
+            const btnText = document.getElementById("btnText");
+            const loader = document.getElementById("loader");
+            const errorMsg = document.getElementById("errorMsg");
+            const successMsg = document.getElementById("successMsg");
+
+            form.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                errorMsg.classList.add("hidden");
+                successMsg.classList.add("hidden");
+
+                const amount = parseFloat(document.getElementById("amount").value);
+                
+                if (amount > currentBalance) {
+                    errorMsg.textContent = "Vous ne pouvez pas retirer plus que votre solde disponible.";
+                    errorMsg.classList.remove("hidden");
+                    return;
+                }
+
+                submitBtn.disabled = true;
+                btnText.textContent = "Envoi...";
+                loader.classList.remove("hidden");
+
+                const { error } = await window.supabaseClient
+                    .from('withdrawal_requests')
+                    .insert([{
+                        user_id: currentUser.id,
+                        amount: amount,
+                        payment_method: document.getElementById("paymentMethod").value,
+                        beneficiary_number: document.getElementById("beneficiaryNumber").value,
+                        beneficiary_name: document.getElementById("beneficiaryName").value
+                    }]);
+
+                submitBtn.disabled = false;
+                btnText.textContent = "Soumettre la demande";
+                loader.classList.add("hidden");
+
+                if (error) {
+                    errorMsg.textContent = "Erreur : " + error.message;
+                    errorMsg.classList.remove("hidden");
+                } else {
+                    successMsg.textContent = "Demande de retrait soumise avec succès !";
+                    successMsg.classList.remove("hidden");
+                    form.reset();
+                    await loadHistory();
+                }
+            });
+        });
+
+        async function loadHistory() {
+            const list = document.getElementById("withdrawalList");
+            const { data: withdrawals, error } = await window.supabaseClient
+                .from('withdrawal_requests')
+                .select('*')
+                .order('created_at', { ascending: false });
+
+            if (error || !withdrawals || withdrawals.length === 0) {
+                list.innerHTML = `
+                    <div class="bg-secondary p-5 rounded-2xl border border-[#143D33] text-center">
+                        <p class="text-sm text-gray-400">Aucune demande de retrait.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            list.innerHTML = "";
+            withdrawals.forEach(w => {
+                let statusColor = "text-yellow-500", statusText = "En attente";
+                if (w.status === 'approved') { statusColor = "text-blue-400"; statusText = "Approuvé"; }
+                if (w.status === 'processing') { statusColor = "text-purple-400"; statusText = "En traitement"; }
+                if (w.status === 'paid') { statusColor = "text-emerald"; statusText = "Payé"; }
+                if (w.status === 'rejected') { statusColor = "text-red-500"; statusText = "Refusé"; }
+
+                const date = new Date(w.created_at).toLocaleDateString('fr-FR');
+                
+                const item = document.createElement("div");
+                item.className = "bg-secondary p-4 rounded-2xl border border-[#143D33]";
+                item.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="font-bold">${w.amount.toLocaleString('fr-FR')} F</p>
+                            <p class="text-xs text-gray-400 mt-1">${w.payment_method} - ${w.beneficiary_number}</p>
+                            <p class="text-xs text-gray-500 mt-1">${date}</p>
+                        </div>
+                        <span class="text-xs font-medium ${statusColor}">${statusText}</span>
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+        }
+    </script>
+</body>
+</html>
