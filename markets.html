@@ -15,10 +15,6 @@
         .text-emerald { color: #00D68F; }
         .bg-secondary { background-color: #0B3027; }
         .border-custom { border-color: #143D33; }
-        
-        .risk-low { background-color: rgba(0, 214, 143, 0.2); color: #00D68F; }
-        .risk-medium { background-color: rgba(234, 179, 8, 0.2); color: #EAB308; }
-        .risk-high { background-color: rgba(239, 68, 68, 0.2); color: #EF4444; }
 
         /* Barre de navigation du bas */
         .bottom-nav {
@@ -117,18 +113,11 @@
 
             list.innerHTML = "";
             products.forEach(product => {
-                // Couleur selon le risque
-                let riskClass = "risk-low";
-                let riskText = "Faible";
-                if (product.risk_level === 'modéré') { riskClass = "risk-medium"; riskText = "Modéré"; }
-                if (product.risk_level === 'élevé') { riskClass = "risk-high"; riskText = "Élevé"; }
-
                 const card = document.createElement("div");
                 card.className = "bg-secondary rounded-2xl border border-[#143D33] p-5 relative overflow-hidden";
                 card.innerHTML = `
-                    <div class="flex justify-between items-start mb-3">
+                    <div class="mb-3">
                         <h3 class="font-bold text-lg">${product.name}</h3>
-                        <span class="${riskClass} text-xs px-2 py-1 rounded-full font-medium whitespace-nowrap">Risque ${riskText}</span>
                     </div>
                     
                     <p class="text-sm text-gray-400 mb-4 leading-relaxed">${product.description}</p>
