@@ -3,109 +3,143 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Trading Simulator | INVEST+</title>
+    <title>Trading | INVEST+</title>
+    
+    <!-- Bibliothèques -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Bibliothèque de graphique professionnel -->
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+    
     <script src="supabase.js"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-        body { font-family: 'Inter', sans-serif; background-color: #071A16; color: #FFFFFF; padding-bottom: 80px; }
-        .bg-emerald { background-color: #00D68F; }
-        .text-emerald { color: #00D68F; }
-        .bg-secondary { background-color: #0B3027; }
-        .border-custom { border-color: #143D33; }
+        body { font-family: 'Inter', sans-serif; background-color: #0B1220; color: #FFFFFF; margin: 0; padding: 0; }
+        
+        /* Couleurs du thème sombre */
+        .bg-panel { background-color: #131C2E; }
+        .bg-panel-dark { background-color: #0D1424; }
+        .text-profit { color: #00C853; }
+        .text-loss { color: #FF3D00; }
+        .bg-profit { background-color: #00C853; }
+        .bg-loss { background-color: #FF3D00; }
+        
+        /* Zone du graphique */
+        #chartContainer { width: 100%; height: 350px; position: relative; }
 
+        /* Barre de navigation */
         .bottom-nav {
             position: fixed; bottom: 0; left: 0; right: 0;
-            background-color: #0B3027; border-top: 1px solid #143D33;
+            background-color: #131C2E; border-top: 1px solid #1F2A3F;
             display: flex; justify-content: space-around; align-items: center;
             padding: 10px 0 20px 0; z-index: 50;
         }
         .nav-item {
             display: flex; flex-direction: column; align-items: center;
-            color: #8A9B96; font-size: 10px; text-decoration: none;
+            color: #6B7A99; font-size: 10px; text-decoration: none;
             gap: 4px; transition: color 0.2s;
         }
-        .nav-item.active { color: #00D68F; }
-        .nav-item svg { width: 22px; height: 22px; }
+        .nav-item.active { color: #00C853; }
+        .nav-item svg { width: 20px; height: 20px; }
+
+        /* Animation de pulsation pour le bouton */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 200, 83, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(0, 200, 83, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 200, 83, 0); }
+        }
+        .btn-active { animation: pulse-ring 2s infinite; }
     </style>
 </head>
-<body class="min-h-screen flex flex-col p-5 pt-8 pb-28">
+<body class="h-screen flex flex-col overflow-hidden">
 
-    <div class="flex items-center justify-between mb-4">
+    <!-- En-tête fixe -->
+    <div class="bg-panel p-4 flex justify-between items-center shadow-lg z-10 flex-shrink-0">
         <div class="flex items-center gap-3">
-            <a href="dashboard.html" class="bg-[#143D33] p-2 rounded-full text-gray-400 hover:text-white">
-                <i data-lucide="arrow-left" class="w-5 h-5"></i>
+            <a href="dashboard.html" class="text-gray-400 hover:text-white">
+                <i data-lucide="chevron-left" class="w-6 h-6"></i>
             </a>
-            <h1 class="text-lg font-bold">Simulateur de Trading</h1>
+            <div>
+                <h1 class="text-sm font-bold">EUR/USD (OTC)</h1>
+                <p class="text-[10px] text-gray-400">Simulation</p>
+            </div>
         </div>
         <div class="text-right">
-            <p class="text-[10px] text-gray-400">Jetons</p>
-            <p id="paperBalanceDisplay" class="text-emerald font-bold">...</p>
+            <p class="text-[10px] text-gray-400">Solde jetons</p>
+            <p id="paperBalanceDisplay" class="text-profit font-bold text-lg">...</p>
         </div>
     </div>
 
-    <!-- Graphique simulé -->
-    <div class="bg-secondary rounded-2xl border border-[#143D33] p-4 mb-4 relative h-64 flex flex-col justify-between overflow-hidden">
-        <div class="flex justify-between items-center text-xs text-gray-400">
-            <span>EUR/USD (Simulé)</span>
-            <span id="priceDisplay" class="font-mono text-white">1.0780</span>
-        </div>
+    <!-- Zone du graphique -->
+    <div id="chartContainer" class="flex-shrink-0 bg-[#0B1220]"></div>
+
+    <!-- Zone de contrôle (défilement) -->
+    <div class="flex-1 overflow-y-auto p-4 pb-24 bg-panel-dark">
         
-        <!-- Canvas pour le graphique -->
-        <canvas id="chartCanvas" class="w-full h-full absolute inset-0"></canvas>
-        
-        <div class="relative z-10 flex justify-between items-end">
-            <div class="bg-black/50 backdrop-blur px-2 py-1 rounded text-[10px] text-gray-300">Temps réel</div>
-            <div id="countdownDisplay" class="bg-red-500/20 text-red-400 px-2 py-1 rounded text-[10px] font-mono">30s</div>
+        <!-- Compte à rebours et Prix -->
+        <div class="flex justify-between items-center mb-4">
+            <div class="bg-panel px-3 py-1.5 rounded-md border border-[#1F2A3F]">
+                <span class="text-xs text-gray-400">Temps : </span>
+                <span id="countdownDisplay" class="text-sm font-bold text-white">30s</span>
+            </div>
+            <div class="bg-panel px-3 py-1.5 rounded-md border border-[#1F2A3F]">
+                <span class="text-xs text-gray-400">Prix : </span>
+                <span id="priceDisplay" class="text-sm font-mono font-bold text-white">1.0780</span>
+            </div>
+        </div>
+
+        <!-- Mise -->
+        <div class="flex gap-3 mb-6">
+            <div class="flex-1 bg-panel rounded-xl border border-[#1F2A3F] p-3 flex justify-between items-center">
+                <button onclick="adjustBet(-50)" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center bg-[#0B1220] rounded-md">-</button>
+                <div class="text-center">
+                    <p class="text-[10px] text-gray-400">Montant (Jetons)</p>
+                    <input type="number" id="betAmount" value="100" min="10" step="10" class="w-16 bg-transparent text-center text-lg font-bold text-white outline-none">
+                </div>
+                <button onclick="adjustBet(50)" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center bg-[#0B1220] rounded-md">+</button>
+            </div>
+            <div class="bg-panel rounded-xl border border-[#1F2A3F] p-3 flex flex-col justify-center items-center min-w-[80px]">
+                <p class="text-[10px] text-gray-400">Gain</p>
+                <p class="text-profit font-bold text-sm">+86%</p>
+            </div>
+        </div>
+
+        <!-- Boutons de pari -->
+        <div class="flex gap-3 mb-6">
+            <button id="btnLower" onclick="placeBet('lower')" class="bg-loss text-white font-bold py-4 rounded-xl flex-1 flex flex-col items-center justify-center gap-1 shadow-lg shadow-loss/20 transition-transform active:scale-95">
+                <i data-lucide="arrow-down-right" class="w-6 h-6"></i>
+                <span>Plus bas</span>
+            </button>
+            <button id="btnHigher" onclick="placeBet('higher')" class="bg-profit text-white font-bold py-4 rounded-xl flex-1 flex flex-col items-center justify-center gap-1 shadow-lg shadow-profit/20 transition-transform active:scale-95">
+                <i data-lucide="arrow-up-right" class="w-6 h-6"></i>
+                <span>Plus haut</span>
+            </button>
+        </div>
+
+        <!-- Demande de conversion -->
+        <div class="bg-panel p-4 rounded-xl border border-[#1F2A3F] mb-6">
+            <h3 class="font-bold text-sm mb-2 text-white flex items-center gap-2">
+                <i data-lucide="repeat" class="w-4 h-4 text-profit"></i> Convertir des jetons
+            </h3>
+            <p class="text-[10px] text-gray-400 mb-3">1 000 jetons = 100 FCFA. Demandez la conversion à l'administrateur.</p>
+            <form id="conversionForm" class="flex gap-2">
+                <input type="number" id="convertAmount" class="flex-1 bg-[#0B1220] border border-[#1F2A3F] rounded-lg p-2 text-sm text-white outline-none focus:border-profit" placeholder="Nb jetons" min="1000" step="100" required>
+                <button type="submit" class="bg-profit text-white font-bold px-4 rounded-lg text-sm">Demander</button>
+            </form>
+            <p id="conversionMsg" class="text-xs text-center mt-2 hidden"></p>
+        </div>
+
+        <!-- Historique -->
+        <div>
+            <h3 class="font-bold text-sm mb-3 text-white">Mes demandes</h3>
+            <div id="conversionList" class="flex flex-col gap-2">
+                <p class="text-xs text-gray-500 text-center py-2">Aucune demande.</p>
+            </div>
         </div>
     </div>
 
-    <!-- Mise -->
-    <div class="bg-secondary p-4 rounded-2xl border border-[#143D33] mb-4 flex gap-3 items-center">
-        <div class="flex-1">
-            <p class="text-xs text-gray-400 mb-1">Montant de la mise (jetons)</p>
-            <input type="number" id="betAmount" value="100" min="10" step="10" class="w-full bg-[#071A16] border border-[#143D33] rounded-lg p-2 text-sm text-white">
-        </div>
-        <div class="bg-[#071A16] p-2 rounded-lg border border-[#143D33] text-center min-w-[70px]">
-            <p class="text-[10px] text-gray-400">Gain pot.</p>
-            <p class="text-emerald text-xs font-bold">+86%</p>
-        </div>
-    </div>
-
-    <!-- Boutons de pari -->
-    <div class="flex gap-3 mb-6">
-        <button id="btnLower" class="bg-red-500 text-white font-bold py-4 rounded-xl flex-1 flex items-center justify-center gap-2 shadow-lg shadow-red-500/20">
-            <i data-lucide="arrow-down-right" class="w-5 h-5"></i> Plus bas
-        </button>
-        <button id="btnHigher" class="bg-emerald text-[#071A16] font-bold py-4 rounded-xl flex-1 flex items-center justify-center gap-2 shadow-lg shadow-emerald/20">
-            <i data-lucide="arrow-up-right" class="w-5 h-5"></i> Plus haut
-        </button>
-    </div>
-
-    <!-- Demande de conversion -->
-    <div class="bg-secondary p-4 rounded-2xl border border-[#143D33]">
-        <h3 class="font-bold text-sm mb-2 flex items-center gap-2">
-            <i data-lucide="repeat" class="w-4 h-4 text-emerald"></i> Convertir des jetons
-        </h3>
-        <p class="text-[10px] text-gray-400 mb-3">Demandez à l'administrateur de convertir vos jetons gagnés en argent réel (1 000 jetons = 100 FCFA).</p>
-        <form id="conversionForm" class="flex gap-2">
-            <input type="number" id="convertAmount" class="flex-1 bg-[#071A16] border border-[#143D33] rounded-lg p-2 text-sm text-white" placeholder="Nb de jetons" min="1000" step="100" required>
-            <button type="submit" class="bg-emerald text-[#071A16] font-bold px-4 rounded-lg text-sm">Demander</button>
-        </form>
-        <p id="conversionMsg" class="text-xs text-center mt-2 hidden"></p>
-    </div>
-
-    <!-- Historique des demandes -->
-    <div class="mt-6">
-        <h3 class="font-bold text-sm mb-3">Mes demandes de conversion</h3>
-        <div id="conversionList" class="flex flex-col gap-2">
-            <p class="text-xs text-gray-500 text-center py-2">Aucune demande.</p>
-        </div>
-    </div>
-
-    <!-- BARRE DE NAVIGATION DU BAS -->
+    <!-- Barre de navigation -->
     <nav class="bottom-nav">
         <a href="dashboard.html" class="nav-item">
             <i data-lucide="home"></i>
@@ -116,8 +150,8 @@
             <span>Marchés</span>
         </a>
         <a href="trading.html" class="nav-item active">
-            <i data-lucide="gamepad-2"></i>
-            <span>Simu</span>
+            <i data-lucide="bar-chart-2"></i>
+            <span>Trading</span>
         </a>
         <a href="transactions.html" class="nav-item">
             <i data-lucide="history"></i>
@@ -134,10 +168,12 @@
 
         let currentSession = null;
         let currentPrice = 1.0780;
-        let chartData = [];
         let isPlaying = false;
         let currentBet = null;
         let countdownInterval;
+        let chart = null;
+        let candleSeries = null;
+        let currentCandle = null;
 
         document.addEventListener("DOMContentLoaded", async () => {
             const { data: { session } } = await window.supabaseClient.auth.getSession();
@@ -146,21 +182,22 @@
 
             await loadBalance();
             await loadConversions();
-            initChart();
+            
+            // Initialiser le graphique professionnel
+            initProfessionalChart();
+            startPriceSimulation();
 
-            document.getElementById("btnLower").addEventListener("click", () => placeBet('lower'));
-            document.getElementById("btnHigher").addEventListener("click", () => placeBet('higher'));
-
+            // Gérer le formulaire de conversion
             document.getElementById("conversionForm").addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const tokens = parseInt(document.getElementById("convertAmount").value);
                 const msg = document.getElementById("conversionMsg");
                 
                 if (tokens < 1000) { alert("Minimum 1 000 jetons."); return; }
-                const currentBalance = parseInt(document.getElementById("paperBalanceDisplay").textContent);
+                const currentBalance = parseInt(document.getElementById("paperBalanceDisplay").textContent.replace(/\s/g, ''));
                 if (tokens > currentBalance) { alert("Vous n'avez pas assez de jetons."); return; }
 
-                const fcfa = tokens / 10; // 1000 jetons = 100 FCFA
+                const fcfa = tokens / 10;
 
                 const { error } = await window.supabaseClient.from('conversion_requests').insert([{
                     user_id: currentSession.user.id, tokens_amount: tokens, fcfa_amount: fcfa
@@ -168,10 +205,10 @@
 
                 if (error) {
                     msg.textContent = "Erreur : " + error.message;
-                    msg.className = "text-xs text-center mt-2 text-red-500";
+                    msg.className = "text-xs text-center mt-2 text-loss";
                 } else {
                     msg.textContent = "Demande envoyée à l'administrateur !";
-                    msg.className = "text-xs text-center mt-2 text-emerald";
+                    msg.className = "text-xs text-center mt-2 text-profit";
                     document.getElementById("convertAmount").value = "";
                     await loadConversions();
                 }
@@ -179,47 +216,88 @@
             });
         });
 
-        async function loadBalance() {
-            const { data: profile } = await window.supabaseClient.from('profiles').select('paper_balance').eq('id', currentSession.user.id).single();
-            document.getElementById("paperBalanceDisplay").textContent = (profile.paper_balance || 0).toLocaleString('fr-FR');
-        }
-
-        // Simulation du graphique (canvas)
-        const canvas = document.getElementById("chartCanvas");
-        const ctx = canvas.getContext("2d");
-        function initChart() {
-            canvas.width = canvas.offsetWidth;
-            canvas.height = canvas.offsetHeight;
-            for (let i = 0; i < 20; i++) chartData.push(1.0780 + (Math.random() - 0.5) * 0.0004);
-            drawChart();
-        }
-
-        function drawChart() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            const w = canvas.width;
-            const h = canvas.height;
-            ctx.beginPath();
-            ctx.strokeStyle = "#00D68F";
-            ctx.lineWidth = 2;
-            chartData.forEach((val, i) => {
-                const x = (i / (chartData.length - 1)) * w;
-                const y = h - ((val - 1.0775) / 0.0010) * h;
-                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        // --- GESTION DU GRAPHIQUE ---
+        function initProfessionalChart() {
+            const chartContainer = document.getElementById("chartContainer");
+            
+            // Créer le graphique
+            chart = LightweightCharts.createChart(chartContainer, {
+                width: chartContainer.clientWidth,
+                height: chartContainer.clientHeight,
+                layout: { backgroundColor: '#0B1220', textColor: '#6B7A99' },
+                grid: { vertLines: { color: '#1F2A3F' }, horzLines: { color: '#1F2A3F' } },
+                crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+                rightPriceScale: { borderColor: '#1F2A3F' },
+                timeScale: { borderColor: '#1F2A3F', timeVisible: true, secondsVisible: true },
             });
-            ctx.stroke();
+
+            // Ajouter la série de bougies (Candlestick)
+            candleSeries = chart.addCandlestickSeries({
+                upColor: '#00C853',
+                downColor: '#FF3D00',
+                borderVisible: false,
+                wickUpColor: '#00C853',
+                wickDownColor: '#FF3D00',
+            });
+
+            // Gérer le redimensionnement de l'écran
+            window.addEventListener('resize', () => {
+                chart.applyOptions({ width: chartContainer.clientWidth });
+            });
         }
 
-        // Animation du graphique et du prix
-        setInterval(() => {
-            if (isPlaying) return;
-            const newPrice = currentPrice + (Math.random() - 0.5) * 0.0002;
-            chartData.push(newPrice);
-            if (chartData.length > 30) chartData.shift();
-            currentPrice = newPrice;
-            document.getElementById("priceDisplay").textContent = currentPrice.toFixed(4);
-            drawChart();
-        }, 500);
+        // Simulation des prix
+        function startPriceSimulation() {
+            // Générer 50 bougies historiques
+            const time = Math.floor(Date.now() / 1000) - 50;
+            let basePrice = 1.0780;
+            let data = [];
 
+            for (let i = 0; i < 50; i++) {
+                const open = basePrice;
+                const close = open + (Math.random() - 0.5) * 0.0005;
+                const high = Math.max(open, close) + Math.random() * 0.0002;
+                const low = Math.min(open, close) - Math.random() * 0.0002;
+                data.push({ time: time + i, open, high, low, close });
+                basePrice = close;
+            }
+
+            candleSeries.setData(data);
+            currentCandle = data[data.length - 1];
+
+            // Mettre à jour le prix toutes les 500ms
+            setInterval(() => {
+                if (isPlaying) return; // Ne pas bouger pendant un pari (pour laisser la main au pari)
+                
+                const newPrice = currentPrice + (Math.random() - 0.5) * 0.0001;
+                const lastTime = currentCandle.time + 1;
+                
+                const newCandle = {
+                    time: lastTime,
+                    open: currentPrice,
+                    high: Math.max(currentPrice, newPrice),
+                    low: Math.min(currentPrice, newPrice),
+                    close: newPrice
+                };
+
+                candleSeries.update(newCandle);
+                currentCandle = newCandle;
+                currentPrice = newPrice;
+                
+                document.getElementById("priceDisplay").textContent = currentPrice.toFixed(4);
+            }, 500);
+        }
+
+        // Ajuster la mise
+        function adjustBet(amount) {
+            const input = document.getElementById("betAmount");
+            let current = parseInt(input.value) || 0;
+            let newVal = current + amount;
+            if (newVal < 10) newVal = 10;
+            input.value = newVal;
+        }
+
+        // Placer un pari
         async function placeBet(direction) {
             if (isPlaying) return;
             const bet = parseInt(document.getElementById("betAmount").value);
@@ -231,27 +309,28 @@
             isPlaying = true;
             currentBet = { direction: direction, amount: bet, entryPrice: currentPrice };
             
+            // Désactiver les boutons
+            document.getElementById("btnHigher").disabled = true;
+            document.getElementById("btnLower").disabled = true;
+            document.getElementById("btnHigher").classList.add("opacity-50");
+            document.getElementById("btnLower").classList.add("opacity-50");
+            document.getElementById("countdownDisplay").classList.add("text-loss");
+            document.getElementById("countdownDisplay").classList.remove("text-white");
+
             // Déduire la mise temporairement
             await updateBalance(-bet);
 
             // Compte à rebours
             let timeLeft = 30;
             document.getElementById("countdownDisplay").textContent = timeLeft + "s";
-            document.getElementById("btnHigher").disabled = true;
-            document.getElementById("btnLower").disabled = true;
-            document.getElementById("btnHigher").classList.add("opacity-50");
-            document.getElementById("btnLower").classList.add("opacity-50");
 
             countdownInterval = setInterval(async () => {
                 timeLeft--;
                 document.getElementById("countdownDisplay").textContent = timeLeft + "s";
                 
-                // Simuler le mouvement du prix pendant 30s
-                currentPrice += (Math.random() - 0.5) * 0.0004;
-                chartData.push(currentPrice);
-                if (chartData.length > 30) chartData.shift();
+                // Faire bouger le prix pendant le pari
+                currentPrice += (Math.random() - 0.5) * 0.0002;
                 document.getElementById("priceDisplay").textContent = currentPrice.toFixed(4);
-                drawChart();
 
                 if (timeLeft <= 0) {
                     clearInterval(countdownInterval);
@@ -260,6 +339,7 @@
             }, 1000);
         }
 
+        // Résoudre le pari
         async function resolveBet() {
             const finalPrice = currentPrice;
             const isWinner = (currentBet.direction === 'higher' && finalPrice > currentBet.entryPrice) ||
@@ -280,6 +360,8 @@
             document.getElementById("btnLower").disabled = false;
             document.getElementById("btnHigher").classList.remove("opacity-50");
             document.getElementById("btnLower").classList.remove("opacity-50");
+            document.getElementById("countdownDisplay").classList.remove("text-loss");
+            document.getElementById("countdownDisplay").classList.add("text-white");
             document.getElementById("countdownDisplay").textContent = "30s";
         }
 
@@ -288,6 +370,11 @@
             const newBalance = (profile.paper_balance || 0) + amount;
             await window.supabaseClient.from('profiles').update({ paper_balance: newBalance }).eq('id', currentSession.user.id);
             document.getElementById("paperBalanceDisplay").textContent = newBalance.toLocaleString('fr-FR');
+        }
+
+        async function loadBalance() {
+            const { data: profile } = await window.supabaseClient.from('profiles').select('paper_balance').eq('id', currentSession.user.id).single();
+            document.getElementById("paperBalanceDisplay").textContent = (profile.paper_balance || 0).toLocaleString('fr-FR');
         }
 
         async function loadConversions() {
@@ -299,12 +386,12 @@
             list.innerHTML = "";
             data.forEach(c => {
                 let color = "text-yellow-500", text = "En attente";
-                if (c.status === 'approved') { color = "text-emerald"; text = "Approuvée"; }
-                if (c.status === 'rejected') { color = "text-red-500"; text = "Refusée"; }
+                if (c.status === 'approved') { color = "text-profit"; text = "Approuvée"; }
+                if (c.status === 'rejected') { color = "text-loss"; text = "Refusée"; }
                 
                 const div = document.createElement("div");
-                div.className = "bg-secondary p-3 rounded-xl border border-[#143D33] flex justify-between items-center text-sm";
-                div.innerHTML = `<div><p class="font-bold">${c.tokens_amount.toLocaleString('fr-FR')} jetons</p><p class="text-xs text-gray-400">${c.fcfa_amount.toLocaleString('fr-FR')} FCFA</p></div><span class="${color} text-xs">${text}</span>`;
+                div.className = "bg-panel p-3 rounded-xl border border-[#1F2A3F] flex justify-between items-center text-sm";
+                div.innerHTML = `<div><p class="font-bold text-white">${c.tokens_amount.toLocaleString('fr-FR')} jetons</p><p class="text-xs text-gray-400">${c.fcfa_amount.toLocaleString('fr-FR')} FCFA</p></div><span class="${color} text-xs font-bold">${text}</span>`;
                 list.appendChild(div);
             });
         }
