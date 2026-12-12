@@ -8,10 +8,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <!-- Graphique professionnel -->
-    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
-    
     <script src="supabase.js"></script>
+    
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
         body { font-family: 'Inter', sans-serif; background-color: #0B1220; color: #FFFFFF; margin: 0; padding: 0; }
@@ -23,8 +21,7 @@
         .bg-profit { background-color: #00C853; }
         .bg-loss { background-color: #FF3D00; }
         
-        /* Zone du graphique */
-        #chartContainer { width: 100%; height: 350px; position: relative; background-color: #0B1220; }
+        #chartCanvas { width: 100%; height: 350px; display: block; background-color: #0B1220; }
 
         .bottom-nav {
             position: fixed; bottom: 0; left: 0; right: 0;
@@ -60,21 +57,21 @@
         </div>
     </div>
 
-    <!-- Zone du graphique (CORRIGÉE) -->
-    <div id="chartContainer" class="flex-shrink-0"></div>
+    <!-- Zone du graphique -->
+    <div class="relative flex-shrink-0">
+        <canvas id="chartCanvas"></canvas>
+        <div class="absolute top-2 right-2 bg-panel/80 backdrop-blur px-2 py-1 rounded text-xs font-mono text-white border border-[#1F2A3F]">
+            <span id="priceDisplay">1.0780</span>
+        </div>
+    </div>
 
     <!-- Zone de contrôle -->
     <div class="flex-1 overflow-y-auto p-4 pb-24 bg-panel-dark">
         
-        <!-- Compte à rebours -->
         <div class="flex justify-between items-center mb-4">
             <div class="bg-panel px-3 py-1.5 rounded-md border border-[#1F2A3F]">
                 <span class="text-xs text-gray-400">Temps : </span>
                 <span id="countdownDisplay" class="text-sm font-bold text-white">30s</span>
-            </div>
-            <div class="bg-panel px-3 py-1.5 rounded-md border border-[#1F2A3F]">
-                <span class="text-xs text-gray-400">Prix : </span>
-                <span id="priceDisplay" class="text-sm font-mono font-bold text-white">1.0780</span>
             </div>
         </div>
 
@@ -94,7 +91,7 @@
             </div>
         </div>
 
-        <!-- Boutons de pari -->
+        <!-- Boutons -->
         <div class="flex gap-3 mb-6">
             <button id="btnLower" onclick="placeBet('lower')" class="bg-loss text-white font-bold py-4 rounded-xl flex-1 flex flex-col items-center justify-center gap-1 shadow-lg transition-transform active:scale-95">
                 <i data-lucide="arrow-down-right" class="w-6 h-6"></i>
@@ -119,14 +116,12 @@
             <p id="conversionMsg" class="text-xs text-center mt-2 hidden"></p>
         </div>
 
-        <!-- Historique -->
         <div>
             <h3 class="font-bold text-sm mb-3 text-white">Mes demandes</h3>
             <div id="conversionList" class="flex flex-col gap-2"></div>
         </div>
     </div>
 
-    <!-- Navigation -->
     <nav class="bottom-nav">
         <a href="dashboard.html" class="nav-item"><i data-lucide="home"></i><span>Accueil</span></a>
         <a href="markets.html" class="nav-item"><i data-lucide="trending-up"></i><span>Marchés</span></a>
@@ -143,9 +138,10 @@
         let isPlaying = false;
         let currentBet = null;
         let countdownInterval;
-        let chart = null;
-        let candleSeries = null;
-        let lastCandleData = null;
+        let candles = [];
+        
+        const canvas = document.getElementById('chartCanvas');
+        const ctx = canvas.getContext('2d');
 
         document.addEventListener("DOMContentLoaded", async () => {
             const { data: { session } } = await window.supabaseClient.auth.getSession();
@@ -155,12 +151,8 @@
             await loadBalance();
             await loadConversions();
             
-            // Lancer le graphique avec un petit délai pour que le conteneur ait sa taille
-            setTimeout(() => {
-                initProfessionalChart();
-                generateInitialCandles();
-                startLiveSimulation();
-            }, 100);
+            initChart();
+            startSimulation();
 
             document.getElementById("conversionForm").addEventListener("submit", async (e) => {
                 e.preventDefault();
@@ -190,78 +182,116 @@
             });
         });
 
-        // --- GRAPHIQUE PROFESSIONNEL (CORRIGÉ POUR LE FOND SOMBRE) ---
-        function initProfessionalChart() {
-            const chartContainer = document.getElementById("chartContainer");
+        // --- GESTION DU GRAPHIQUE NATIF (CANVAS) ---
+        function initChart() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
             
-            chart = LightweightCharts.createChart(chartContainer, {
-                width: chartContainer.clientWidth,
-                height: chartContainer.clientHeight,
-                layout: { 
-                    backgroundColor: '#0B1220', // Fond sombre
-                    textColor: '#6B7A99' 
-                },
-                grid: { 
-                    vertLines: { color: '#1F2A3F' }, // Grille sombre
-                    horzLines: { color: '#1F2A3F' } 
-                },
-                crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-                rightPriceScale: { borderColor: '#1F2A3F' },
-                timeScale: { borderColor: '#1F2A3F', timeVisible: true, secondsVisible: true },
-            });
-
-            candleSeries = chart.addCandlestickSeries({
-                upColor: '#00C853',    // Vert pour la hausse
-                downColor: '#FF3D00',  // Rouge pour la baisse
-                borderVisible: false,
-                wickUpColor: '#00C853',
-                wickDownColor: '#FF3D00',
-            });
-
-            window.addEventListener('resize', () => {
-                chart.applyOptions({ width: chartContainer.clientWidth });
-            });
-        }
-
-        function generateInitialCandles() {
-            const time = Math.floor(Date.now() / 1000) - 50;
-            let basePrice = 1.0780;
-            let data = [];
-
-            for (let i = 0; i < 50; i++) {
-                const open = basePrice;
+            // Générer 30 bougies de départ
+            let base = 1.0780;
+            for (let i = 0; i < 30; i++) {
+                const open = base;
                 const close = open + (Math.random() - 0.5) * 0.0004;
                 const high = Math.max(open, close) + Math.random() * 0.0001;
                 const low = Math.min(open, close) - Math.random() * 0.0001;
-                data.push({ time: time + i, open, high, low, close });
-                basePrice = close;
+                candles.push({ open, high, low, close });
+                base = close;
             }
-
-            candleSeries.setData(data);
-            lastCandleData = data[data.length - 1];
-            currentPrice = lastCandleData.close;
-            document.getElementById("priceDisplay").textContent = currentPrice.toFixed(4);
+            drawChart();
+            
+            // Redimensionnement
+            window.addEventListener('resize', () => {
+                canvas.width = canvas.offsetWidth;
+                canvas.height = canvas.offsetHeight;
+                drawChart();
+            });
         }
 
-        function startLiveSimulation() {
-            setInterval(() => {
-                if (isPlaying) return; // Le graphique reste figé pendant le pari pour plus de réalisme
-                
-                const newPrice = currentPrice + (Math.random() - 0.5) * 0.0001;
-                const nextTime = lastCandleData.time + 1;
-                
-                const newCandle = {
-                    time: nextTime,
-                    open: currentPrice,
-                    high: Math.max(currentPrice, newPrice),
-                    low: Math.min(currentPrice, newPrice),
-                    close: newPrice
-                };
+        function drawChart() {
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.clearRect(0, 0, w, h); // Effacer le fond
 
-                candleSeries.update(newCandle);
-                lastCandleData = newCandle;
+            // Dessiner la grille
+            ctx.strokeStyle = '#1F2A3F';
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= 4; i++) {
+                const y = (h / 4) * i;
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+            }
+
+            if (candles.length === 0) return;
+
+            // Trouver le min et le max pour l'échelle
+            let min = Infinity, max = -Infinity;
+            candles.forEach(c => {
+                if (c.low < min) min = c.low;
+                if (c.high > max) max = c.high;
+            });
+            const padding = (max - min) * 0.1 || 0.0001;
+            min -= padding; max += padding;
+
+            const candleWidth = w / candles.length;
+            const bodyWidth = candleWidth * 0.6;
+
+            candles.forEach((c, i) => {
+                const x = i * candleWidth + candleWidth / 2;
+                
+                // Conversion des prix en coordonnées Y
+                const yHigh = h - ((c.high - min) / (max - min)) * h;
+                const yLow = h - ((c.low - min) / (max - min)) * h;
+                const yOpen = h - ((c.open - min) / (max - min)) * h;
+                const yClose = h - ((c.close - min) / (max - min)) * h;
+
+                const isGreen = c.close >= c.open;
+                const color = isGreen ? '#00C853' : '#FF3D00';
+
+                // Dessiner la mèche (Wick)
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(x, yHigh);
+                ctx.lineTo(x, yLow);
+                ctx.stroke();
+
+                // Dessiner le corps (Body)
+                ctx.fillStyle = color;
+                const bodyTop = Math.min(yOpen, yClose);
+                const bodyHeight = Math.max(Math.abs(yClose - yOpen), 1.5); // Minimum 1.5px pour visibilité
+                ctx.fillRect(x - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight);
+            });
+
+            // Dessiner le prix actuel (ligne pointillée)
+            const currentY = h - ((currentPrice - min) / (max - min)) * h;
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(0, currentY);
+            ctx.lineTo(w, currentY);
+            ctx.stroke();
+            ctx.setLineDash([]); // Reset
+        }
+
+        function startSimulation() {
+            setInterval(() => {
+                if (isPlaying) return; // Fige pendant le pari
+                
+                const newPrice = currentPrice + (Math.random() - 0.5) * 0.0002;
+                
+                // Si le prix bouge, on met à jour la dernière bougie ou on en crée une nouvelle
+                const lastCandle = candles[candles.length - 1];
+                if (candles.length > 30) candles.shift();
+                
+                candles.push({
+                    open: lastCandle.close,
+                    high: Math.max(lastCandle.close, newPrice),
+                    low: Math.min(lastCandle.close, newPrice),
+                    close: newPrice
+                });
+                
                 currentPrice = newPrice;
                 document.getElementById("priceDisplay").textContent = currentPrice.toFixed(4);
+                drawChart();
             }, 1000);
         }
 
