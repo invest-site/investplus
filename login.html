@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Connexion | INVEST+</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase.js" defer></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #071A16; color: #FFFFFF; }
+        .bg-emerald { background-color: #00D68F; }
+        .text-emerald { color: #00D68F; }
+        .input-style {
+            width: 100%; background-color: #0B3027; border: 1px solid #143D33;
+            border-radius: 0.75rem; padding: 0.875rem; color: white; font-size: 0.875rem;
+            outline: none; transition: border 0.2s;
+        }
+        .input-style:focus { border-color: #00D68F; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-5 pt-8 justify-center">
+
+    <!-- Logo -->
+    <div class="flex items-center justify-center gap-2 mb-10">
+        <div class="bg-emerald p-1.5 rounded-lg flex items-center justify-center">
+            <i data-lucide="trending-up" class="w-6 h-6 text-[#071A16]"></i>
+        </div>
+        <span class="text-2xl font-bold tracking-tight">INVEST<span class="text-emerald">+</span></span>
+    </div>
+
+    <div class="mb-8 text-center">
+        <h1 class="text-2xl font-bold mb-2">Bon retour !</h1>
+        <p class="text-gray-400 text-sm">Connectez-vous pour accéder à votre portefeuille.</p>
+    </div>
+
+    <!-- Formulaire -->
+    <form id="loginForm" class="flex flex-col gap-4">
+        <div>
+            <label class="text-xs text-gray-400 ml-1 mb-1 block">Adresse Email</label>
+            <input type="email" id="email" class="input-style" placeholder="vous@exemple.com" required>
+        </div>
+        <div>
+            <label class="text-xs text-gray-400 ml-1 mb-1 block">Mot de passe</label>
+            <input type="password" id="password" class="input-style" placeholder="••••••••" required>
+        </div>
+
+        <div class="text-right mt-1">
+            <a href="#" class="text-xs text-gray-400 hover:text-emerald">Mot de passe oublié ?</a>
+        </div>
+
+        <button type="submit" id="submitBtn" class="bg-emerald text-[#071A16] font-bold py-3.5 rounded-xl mt-4 w-full flex justify-center items-center">
+            <span id="btnText">Se connecter</span>
+            <i data-lucide="loader-2" id="loader" class="w-5 h-5 animate-spin hidden ml-2"></i>
+        </button>
+        
+        <p id="errorMsg" class="text-red-500 text-sm text-center hidden mt-2"></p>
+    </form>
+
+    <p class="text-center text-sm text-gray-400 mt-8">
+        Pas encore de compte ? <a href="register.html" class="text-emerald font-medium">Créer un compte</a>
+    </p>
+
+    <script>
+        lucide.createIcons();
+
+        document.addEventListener("DOMContentLoaded", () => {
+            const form = document.getElementById("loginForm");
+            const submitBtn = document.getElementById("submitBtn");
+            const btnText = document.getElementById("btnText");
+            const loader = document.getElementById("loader");
+            const errorMsg = document.getElementById("errorMsg");
+
+            form.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                errorMsg.classList.add("hidden");
+                submitBtn.disabled = true;
+                btnText.textContent = "Connexion...";
+                loader.classList.remove("hidden");
+
+                const email = document.getElementById("email").value;
+                const password = document.getElementById("password").value;
+
+                const { error } = await window.supabaseClient.auth.signInWithPassword({
+                    email: email,
+                    password: password,
+                });
+
+                submitBtn.disabled = false;
+                btnText.textContent = "Se connecter";
+                loader.classList.add("hidden");
+
+                if (error) {
+                    errorMsg.textContent = "Email ou mot de passe incorrect.";
+                    errorMsg.classList.remove("hidden");
+                } else {
+                    window.location.href = "dashboard.html";
+                }
+            });
+        });
+    </script>
+</body>
+</html>
