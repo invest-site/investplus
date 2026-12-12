@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Inscription | INVEST+</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase.js" defer></script> <!-- On charge notre connexion -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #071A16; color: #FFFFFF; }
+        .bg-emerald { background-color: #00D68F; }
+        .text-emerald { color: #00D68F; }
+        .bg-secondary { background-color: #0B3027; }
+        .border-custom { border-color: #143D33; }
+        .input-style {
+            width: 100%; background-color: #071A16; border: 1px solid #143D33;
+            border-radius: 0.75rem; padding: 0.875rem; color: white; font-size: 0.875rem;
+            outline: none; transition: border 0.2s;
+        }
+        .input-style:focus { border-color: #00D68F; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-5 pt-8">
+
+    <!-- Retour -->
+    <a href="index.html" class="text-gray-400 hover:text-white flex items-center gap-2 mb-6 text-sm w-fit">
+        <i data-lucide="arrow-left" class="w-4 h-4"></i> Retour
+    </a>
+
+    <div class="mb-8">
+        <h1 class="text-2xl font-bold mb-2">Créer un compte</h1>
+        <p class="text-gray-400 text-sm">Rejoignez INVEST+ et prenez le contrôle de vos finances.</p>
+    </div>
+
+    <!-- Formulaire -->
+    <form id="registerForm" class="flex flex-col gap-4">
+        <div>
+            <label class="text-xs text-gray-400 ml-1 mb-1 block">Nom complet</label>
+            <input type="text" id="fullName" class="input-style" placeholder="Ex: Jean Dupont" required>
+        </div>
+        <div>
+            <label class="text-xs text-gray-400 ml-1 mb-1 block">Adresse Email</label>
+            <input type="email" id="email" class="input-style" placeholder="vous@exemple.com" required>
+        </div>
+        <div>
+            <label class="text-xs text-gray-400 ml-1 mb-1 block">Numéro de téléphone</label>
+            <input type="tel" id="phone" class="input-style" placeholder="Ex: +225 0102030405" required>
+        </div>
+        <div>
+            <label class="text-xs text-gray-400 ml-1 mb-1 block">Mot de passe</label>
+            <input type="password" id="password" class="input-style" placeholder="••••••••" required minlength="6">
+        </div>
+
+        <div class="flex items-start gap-2 mt-2">
+            <input type="checkbox" id="terms" class="mt-1 accent-[#00D68F]" required>
+            <label for="terms" class="text-xs text-gray-400 leading-tight">
+                J'accepte les <a href="#" class="text-emerald underline">conditions générales</a> et la <a href="#" class="text-emerald underline">politique de confidentialité</a>.
+            </label>
+        </div>
+
+        <button type="submit" id="submitBtn" class="bg-emerald text-[#071A16] font-bold py-3.5 rounded-xl mt-4 w-full flex justify-center items-center">
+            <span id="btnText">Créer mon compte</span>
+            <i data-lucide="loader-2" id="loader" class="w-5 h-5 animate-spin hidden ml-2"></i>
+        </button>
+        
+        <p id="errorMsg" class="text-red-500 text-sm text-center hidden mt-2"></p>
+        <p id="successMsg" class="text-emerald text-sm text-center hidden mt-2"></p>
+    </form>
+
+    <p class="text-center text-sm text-gray-400 mt-8">
+        Déjà un compte ? <a href="login.html" class="text-emerald font-medium">Se connecter</a>
+    </p>
+
+    <script>
+        lucide.createIcons();
+
+        // On attend que la page soit chargée pour utiliser Supabase
+        document.addEventListener("DOMContentLoaded", () => {
+            const form = document.getElementById("registerForm");
+            const submitBtn = document.getElementById("submitBtn");
+            const btnText = document.getElementById("btnText");
+            const loader = document.getElementById("loader");
+            const errorMsg = document.getElementById("errorMsg");
+            const successMsg = document.getElementById("successMsg");
+
+            form.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                
+                // Réinitialiser les messages
+                errorMsg.classList.add("hidden");
+                successMsg.classList.add("hidden");
+                
+                // Mode chargement
+                submitBtn.disabled = true;
+                btnText.textContent = "Création en cours...";
+                loader.classList.remove("hidden");
+
+                const email = document.getElementById("email").value;
+                const password = document.getElementById("password").value;
+                const fullName = document.getElementById("fullName").value;
+                const phone = document.getElementById("phone").value;
+
+                // Appel à Supabase Auth
+                const { data, error } = await window.supabaseClient.auth.signUp({
+                    email: email,
+                    password: password,
+                    options: {
+                        data: {
+                            full_name: fullName,
+                            phone: phone
+                        }
+                    }
+                });
+
+                // Fin du chargement
+                submitBtn.disabled = false;
+                btnText.textContent = "Créer mon compte";
+                loader.classList.add("hidden");
+
+                if (error) {
+                    errorMsg.textContent = error.message;
+                    errorMsg.classList.remove("hidden");
+                } else {
+                    successMsg.textContent = "Compte créé avec succès ! Redirection...";
+                    successMsg.classList.remove("hidden");
+                    
+                    // Redirection vers le tableau de bord après 1.5s
+                    setTimeout(() => {
+                        window.location.href = "dashboard.html";
+                    }, 1500);
+                }
+            });
+        });
+    </script>
+</body>
+</html>
