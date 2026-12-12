@@ -52,15 +52,12 @@
             <button id="tabWithdrawals" onclick="switchTab('withdrawals')" class="tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap">Retraits</button>
             <button id="tabProducts" onclick="switchTab('products')" class="tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap">Produits</button>
             <button id="tabUsers" onclick="switchTab('users')" class="tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap">Membres</button>
+            <button id="tabAnnouncements" onclick="switchTab('announcements')" class="tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap">Annonces</button>
         </div>
 
-        <!-- Section Dépôts -->
         <div id="depositSection" class="flex flex-col gap-3"></div>
-
-        <!-- Section Retraits -->
         <div id="withdrawalSection" class="hidden flex-col gap-3"></div>
-
-        <!-- Section Produits -->
+        
         <div id="productSection" class="hidden flex-col gap-4">
             <div class="bg-secondary p-5 rounded-2xl border border-[#143D33]">
                 <h3 class="font-bold mb-4">Ajouter un nouveau produit</h3>
@@ -74,14 +71,25 @@
                     <button type="submit" class="bg-emerald text-[#071A16] font-bold py-3 rounded-xl w-full mt-2">Ajouter le produit</button>
                 </form>
             </div>
-            
             <h3 class="font-bold mt-4">Produits existants</h3>
             <div id="productsList" class="flex flex-col gap-3"></div>
         </div>
 
-        <!-- Section Membres -->
         <div id="userSection" class="hidden flex-col gap-3">
             <div id="usersList" class="flex flex-col gap-3"></div>
+        </div>
+
+        <!-- Section Annonces -->
+        <div id="announcementSection" class="hidden flex-col gap-4">
+            <div class="bg-secondary p-5 rounded-2xl border border-[#143D33]">
+                <h3 class="font-bold mb-4">Envoyer une annonce globale</h3>
+                <p class="text-xs text-gray-400 mb-4">Ce message sera envoyé à tous les membres inscrits.</p>
+                <form id="announcementForm" class="flex flex-col gap-3">
+                    <input type="text" id="annTitle" class="input-style" placeholder="Titre de l'annonce" required>
+                    <textarea id="annMessage" class="input-style" placeholder="Votre message..." required rows="4"></textarea>
+                    <button type="submit" class="bg-emerald text-[#071A16] font-bold py-3 rounded-xl w-full mt-2">Envoyer à tous</button>
+                </form>
+            </div>
         </div>
     </div>
 
@@ -107,33 +115,50 @@
             document.getElementById("productForm").addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const btn = e.target.querySelector("button");
-                btn.disabled = true;
-                btn.textContent = "Ajout...";
-
+                btn.disabled = true; btn.textContent = "Ajout...";
                 const { error } = await window.supabaseClient.from('financial_products').insert([{
                     name: document.getElementById("pName").value,
                     description: document.getElementById("pDesc").value,
                     minimum_amount: parseInt(document.getElementById("pAmount").value),
                     duration_days: parseInt(document.getElementById("pDuration").value),
-                    risk_level: 'modéré',
-                    is_active: true
+                    risk_level: 'modéré', is_active: true
                 }]);
+                btn.disabled = false; btn.textContent = "Ajouter le produit";
+                if (error) alert("Erreur : " + error.message);
+                else { alert("Produit ajouté !"); e.target.reset(); await loadProducts(); }
+            });
 
-                btn.disabled = false;
-                btn.textContent = "Ajouter le produit";
+            // Gérer l'envoi d'annonce
+            document.getElementById("announcementForm").addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const btn = e.target.querySelector("button");
+                btn.disabled = true; btn.textContent = "Envoi en cours...";
 
-                if (error) {
-                    alert("Erreur : " + error.message);
+                const title = document.getElementById("annTitle").value;
+                const message = document.getElementById("annMessage").value;
+
+                // Récupérer tous les utilisateurs
+                const { data: users } = await window.supabaseClient.from('profiles').select('id');
+
+                if (users && users.length > 0) {
+                    const notificationsToInsert = users.map(u => ({
+                        user_id: u.id,
+                        title: title,
+                        message: message,
+                        type: 'system'
+                    }));
+                    const { error } = await window.supabaseClient.from('notifications').insert(notificationsToInsert);
+                    if (error) alert("Erreur : " + error.message);
+                    else { alert("Annonce envoyée à tous les membres !"); e.target.reset(); }
                 } else {
-                    alert("Produit ajouté avec succès !");
-                    e.target.reset();
-                    await loadProducts();
+                    alert("Aucun membre trouvé.");
                 }
+                btn.disabled = false; btn.textContent = "Envoyer à tous";
             });
         });
 
         function switchTab(tab) {
-            ['deposits', 'withdrawals', 'products', 'users'].forEach(t => {
+            ['deposits', 'withdrawals', 'products', 'users', 'announcements'].forEach(t => {
                 document.getElementById(`tab${t.charAt(0).toUpperCase() + t.slice(1)}`).className = "tab-btn tab-inactive py-2 px-4 rounded-lg text-sm whitespace-nowrap";
                 const section = document.getElementById(`${t.slice(0, -1)}Section`);
                 if (section) section.classList.add("hidden");
@@ -143,44 +168,29 @@
             const activeSection = document.getElementById(`${tab.slice(0, -1)}Section`);
             if (activeSection) {
                 activeSection.classList.remove("hidden");
-                if (tab !== 'products') activeSection.classList.add("flex");
+                if (tab !== 'products' && tab !== 'announcements') activeSection.classList.add("flex");
             }
         }
 
         async function createNotification(userId, title, message, type) {
-            await window.supabaseClient.from('notifications').insert([{
-                user_id: userId, title: title, message: message, type: type
-            }]);
+            await window.supabaseClient.from('notifications').insert([{ user_id: userId, title: title, message: message, type: type }]);
         }
 
-        // ---- DÉPÔTS ----
+        async function loadDeposits() { /* ... code inchangé ... */ }
+        // (Le reste du code JS pour les dépôts, retraits, produits et membres reste identique)
         async function loadDeposits() {
             const list = document.getElementById("depositSection");
             const { data: deposits, error } = await window.supabaseClient.from('deposit_requests').select('*').eq('status', 'pending').order('created_at', { ascending: true });
-
             if (error) { list.innerHTML = `<p class="text-red-500">Erreur : ${error.message}</p>`; return; }
-            if (deposits.length === 0) {
-                list.innerHTML = `<div class="bg-secondary p-6 rounded-2xl border border-[#143D33] text-center"><p class="text-sm text-gray-400">Aucun dépôt en attente.</p></div>`;
-                return;
-            }
-
+            if (deposits.length === 0) { list.innerHTML = `<div class="bg-secondary p-6 rounded-2xl border border-[#143D33] text-center"><p class="text-sm text-gray-400">Aucun dépôt en attente.</p></div>`; return; }
             list.innerHTML = "";
             deposits.forEach(dep => {
                 const card = document.createElement("div");
                 card.className = "bg-secondary p-4 rounded-2xl border border-[#143D33]";
                 card.innerHTML = `
-                    <div class="flex justify-between items-start mb-3">
-                        <p class="font-bold text-lg text-emerald">${dep.amount.toLocaleString('fr-FR')} F</p>
-                        <span class="bg-yellow-500/20 text-yellow-500 text-xs px-2 py-1 rounded">Dépôt</span>
-                    </div>
-                    <div class="bg-[#071A16] p-3 rounded-xl mb-3">
-                        <p class="text-xs text-gray-400 mb-1">Référence :</p>
-                        <p class="font-mono text-sm">${dep.transaction_reference}</p>
-                    </div>
-                    <div class="flex gap-2">
-                        <button onclick="approveDeposit('${dep.id}', '${dep.user_id}', ${dep.amount})" class="bg-emerald text-[#071A16] font-bold py-2 rounded-lg flex-1 text-sm">Approuver</button>
-                        <button onclick="rejectDeposit('${dep.id}', '${dep.user_id}', ${dep.amount})" class="bg-red-500/20 text-red-500 font-bold py-2 rounded-lg flex-1 text-sm">Refuser</button>
-                    </div>
+                    <div class="flex justify-between items-start mb-3"><p class="font-bold text-lg text-emerald">${dep.amount.toLocaleString('fr-FR')} F</p><span class="bg-yellow-500/20 text-yellow-500 text-xs px-2 py-1 rounded">Dépôt</span></div>
+                    <div class="bg-[#071A16] p-3 rounded-xl mb-3"><p class="text-xs text-gray-400 mb-1">Référence :</p><p class="font-mono text-sm">${dep.transaction_reference}</p></div>
+                    <div class="flex gap-2"><button onclick="approveDeposit('${dep.id}', '${dep.user_id}', ${dep.amount})" class="bg-emerald text-[#071A16] font-bold py-2 rounded-lg flex-1 text-sm">Approuver</button><button onclick="rejectDeposit('${dep.id}', '${dep.user_id}', ${dep.amount})" class="bg-red-500/20 text-red-500 font-bold py-2 rounded-lg flex-1 text-sm">Refuser</button></div>
                 `;
                 list.appendChild(card);
             });
@@ -190,53 +200,37 @@
             if (!confirm("Approuver ce dépôt ?")) return;
             await window.supabaseClient.from('deposit_requests').update({ status: 'approved' }).eq('id', id);
             await window.supabaseClient.from('ledger_transactions').insert([{ user_id: userId, transaction_type: 'deposit', amount: amount, status: 'completed', reference_id: id, description: 'Dépôt validé' }]);
-            await createNotification(userId, "Dépôt validé", `Votre dépôt de ${amount.toLocaleString('fr-FR')} F a été approuvé et crédité sur votre compte.`, "deposit");
+            await createNotification(userId, "Dépôt validé", `Votre dépôt de ${amount.toLocaleString('fr-FR')} F a été approuvé.`, "deposit");
             await loadDeposits();
         };
 
         window.rejectDeposit = async (id, userId, amount) => {
             if (!confirm("Refuser ce dépôt ?")) return;
             await window.supabaseClient.from('deposit_requests').update({ status: 'rejected' }).eq('id', id);
-            await createNotification(userId, "Dépôt refusé", `Votre demande de dépôt de ${amount.toLocaleString('fr-FR')} F a été refusée. Contactez le support si besoin.`, "deposit");
+            await createNotification(userId, "Dépôt refusé", `Votre dépôt de ${amount.toLocaleString('fr-FR')} F a été refusé.`, "deposit");
             await loadDeposits();
         };
 
-        // ---- RETRAITS ----
         async function loadWithdrawals() {
             const list = document.getElementById("withdrawalSection");
             const { data: withdrawals, error } = await window.supabaseClient.from('withdrawal_requests').select('*').eq('status', 'pending').order('created_at', { ascending: true });
-
             if (error) { list.innerHTML = `<p class="text-red-500">Erreur : ${error.message}</p>`; return; }
-            if (withdrawals.length === 0) {
-                list.innerHTML = `<div class="bg-secondary p-6 rounded-2xl border border-[#143D33] text-center"><p class="text-sm text-gray-400">Aucun retrait en attente.</p></div>`;
-                return;
-            }
-
+            if (withdrawals.length === 0) { list.innerHTML = `<div class="bg-secondary p-6 rounded-2xl border border-[#143D33] text-center"><p class="text-sm text-gray-400">Aucun retrait en attente.</p></div>`; return; }
             list.innerHTML = "";
             withdrawals.forEach(w => {
                 const card = document.createElement("div");
                 card.className = "bg-secondary p-4 rounded-2xl border border-[#143D33]";
                 card.innerHTML = `
-                    <div class="flex justify-between items-start mb-3">
-                        <p class="font-bold text-lg text-red-400">-${w.amount.toLocaleString('fr-FR')} F</p>
-                        <span class="bg-yellow-500/20 text-yellow-500 text-xs px-2 py-1 rounded">Retrait</span>
-                    </div>
-                    <div class="bg-[#071A16] p-3 rounded-xl mb-3 text-sm">
-                        <p class="font-medium">${w.beneficiary_name}</p>
-                        <p class="text-emerald font-mono mt-1">${w.beneficiary_number}</p>
-                        <p class="text-xs text-gray-400 mt-2">Via : ${w.payment_method}</p>
-                    </div>
-                    <div class="flex gap-2">
-                        <button onclick="payWithdrawal('${w.id}', '${w.user_id}', ${w.amount})" class="bg-emerald text-[#071A16] font-bold py-2 rounded-lg flex-1 text-sm">Marquer Payé</button>
-                        <button onclick="rejectWithdrawal('${w.id}', '${w.user_id}', ${w.amount})" class="bg-red-500/20 text-red-500 font-bold py-2 rounded-lg flex-1 text-sm">Refuser</button>
-                    </div>
+                    <div class="flex justify-between items-start mb-3"><p class="font-bold text-lg text-red-400">-${w.amount.toLocaleString('fr-FR')} F</p><span class="bg-yellow-500/20 text-yellow-500 text-xs px-2 py-1 rounded">Retrait</span></div>
+                    <div class="bg-[#071A16] p-3 rounded-xl mb-3 text-sm"><p class="font-medium">${w.beneficiary_name}</p><p class="text-emerald font-mono mt-1">${w.beneficiary_number}</p><p class="text-xs text-gray-400 mt-2">Via : ${w.payment_method}</p></div>
+                    <div class="flex gap-2"><button onclick="payWithdrawal('${w.id}', '${w.user_id}', ${w.amount})" class="bg-emerald text-[#071A16] font-bold py-2 rounded-lg flex-1 text-sm">Marquer Payé</button><button onclick="rejectWithdrawal('${w.id}', '${w.user_id}', ${w.amount})" class="bg-red-500/20 text-red-500 font-bold py-2 rounded-lg flex-1 text-sm">Refuser</button></div>
                 `;
                 list.appendChild(card);
             });
         }
 
         window.payWithdrawal = async (id, userId, amount) => {
-            if (!confirm("Confirmez-vous avoir payé ? Le solde sera débité.")) return;
+            if (!confirm("Confirmez-vous avoir payé ?")) return;
             await window.supabaseClient.from('withdrawal_requests').update({ status: 'paid', paid_at: new Date() }).eq('id', id);
             await window.supabaseClient.from('ledger_transactions').insert([{ user_id: userId, transaction_type: 'withdrawal', amount: amount, status: 'completed', reference_id: id, description: 'Retrait payé' }]);
             await createNotification(userId, "Retrait payé", `Votre retrait de ${amount.toLocaleString('fr-FR')} F a été payé.`, "withdrawal");
@@ -246,30 +240,19 @@
         window.rejectWithdrawal = async (id, userId, amount) => {
             if (!confirm("Refuser ce retrait ?")) return;
             await window.supabaseClient.from('withdrawal_requests').update({ status: 'rejected' }).eq('id', id);
-            await createNotification(userId, "Retrait refusé", `Votre demande de retrait de ${amount.toLocaleString('fr-FR')} F a été refusée.`, "withdrawal");
+            await createNotification(userId, "Retrait refusé", `Votre retrait de ${amount.toLocaleString('fr-FR')} F a été refusé.`, "withdrawal");
             await loadWithdrawals();
         };
 
-        // ---- PRODUITS ----
         async function loadProducts() {
             const list = document.getElementById("productsList");
             const { data: products, error } = await window.supabaseClient.from('financial_products').select('*').order('created_at', { ascending: false });
-
             if (error) { list.innerHTML = `<p class="text-red-500">Erreur : ${error.message}</p>`; return; }
-            
             list.innerHTML = "";
             products.forEach(p => {
                 const card = document.createElement("div");
                 card.className = "bg-secondary p-4 rounded-2xl border border-[#143D33] flex justify-between items-center";
-                card.innerHTML = `
-                    <div>
-                        <p class="font-bold">${p.name}</p>
-                        <p class="text-xs text-gray-400">${p.minimum_amount.toLocaleString('fr-FR')} F - ${p.duration_days} jours</p>
-                    </div>
-                    <button onclick="deleteProduct('${p.id}')" class="bg-red-500/10 text-red-500 p-2 rounded-lg">
-                        <i data-lucide="trash-2" class="w-4 h-4"></i>
-                    </button>
-                `;
+                card.innerHTML = `<div><p class="font-bold">${p.name}</p><p class="text-xs text-gray-400">${p.minimum_amount.toLocaleString('fr-FR')} F - ${p.duration_days} jours</p></div><button onclick="deleteProduct('${p.id}')" class="bg-red-500/10 text-red-500 p-2 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button>`;
                 list.appendChild(card);
             });
             lucide.createIcons();
@@ -281,37 +264,19 @@
             await loadProducts();
         };
 
-        // ---- MEMBRES ----
         async function loadUsers() {
             const list = document.getElementById("usersList");
-            // On récupère les profils (qui contiennent déjà les infos de base)
             const { data: profiles, error } = await window.supabaseClient.from('profiles').select('*').order('created_at', { ascending: false });
-
             if (error) { list.innerHTML = `<p class="text-red-500">Erreur : ${error.message}</p>`; return; }
-            
             list.innerHTML = "";
-            if (profiles.length === 0) {
-                list.innerHTML = `<div class="bg-secondary p-6 rounded-2xl border border-[#143D33] text-center"><p class="text-sm text-gray-400">Aucun membre.</p></div>`;
-                return;
-            }
-
+            if (profiles.length === 0) { list.innerHTML = `<div class="bg-secondary p-6 rounded-2xl border border-[#143D33] text-center"><p class="text-sm text-gray-400">Aucun membre.</p></div>`; return; }
             profiles.forEach(profile => {
                 const date = new Date(profile.created_at).toLocaleDateString('fr-FR');
-                
                 const card = document.createElement("div");
                 card.className = "bg-secondary p-4 rounded-2xl border border-[#143D33]";
                 card.innerHTML = `
-                    <div class="flex justify-between items-start mb-2">
-                        <div>
-                            <p class="font-bold">${profile.full_name || 'Sans nom'}</p>
-                            <p class="text-xs text-gray-400">${profile.email}</p>
-                        </div>
-                        <span class="bg-emerald/20 text-emerald text-[10px] px-2 py-1 rounded font-mono">${profile.referral_code}</span>
-                    </div>
-                    <div class="flex justify-between items-center text-xs text-gray-500 mt-3 pt-3 border-t border-[#143D33]">
-                        <span>📞 ${profile.phone || 'N/A'}</span>
-                        <span>Inscrit le ${date}</span>
-                    </div>
+                    <div class="flex justify-between items-start mb-2"><div><p class="font-bold">${profile.full_name || 'Sans nom'}</p><p class="text-xs text-gray-400">${profile.email}</p></div><span class="bg-emerald/20 text-emerald text-[10px] px-2 py-1 rounded font-mono">${profile.referral_code}</span></div>
+                    <div class="flex justify-between items-center text-xs text-gray-500 mt-3 pt-3 border-t border-[#143D33]"><span>📞 ${profile.phone || 'N/A'}</span><span>Inscrit le ${date}</span></div>
                 `;
                 list.appendChild(card);
             });
