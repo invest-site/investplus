@@ -35,14 +35,13 @@
         <div class="absolute -top-10 -right-10 w-32 h-32 bg-emerald opacity-10 blur-3xl rounded-full"></div>
         
         <p class="text-gray-400 text-sm mb-1">Solde disponible</p>
-        <h2 class="text-3xl font-bold mb-4">0 FCFA</h2>
+        <!-- ID ajouté ici pour le mettre à jour en JS -->
+        <h2 id="walletBalance" class="text-3xl font-bold mb-4">Chargement...</h2>
         
         <div class="flex gap-3 mt-6 relative z-10">
-            <!-- Bouton mis à jour vers deposit.html -->
             <a href="deposit.html" class="bg-emerald text-[#071A16] font-bold py-2.5 px-4 rounded-xl flex-1 text-center text-sm flex items-center justify-center gap-1">
                 <i data-lucide="arrow-down-left" class="w-4 h-4"></i> Déposer
             </a>
-            <!-- Bouton mis à jour vers withdraw.html (qui n'existe pas encore) -->
             <a href="withdraw.html" class="bg-[#143D33] text-white font-medium py-2.5 px-4 rounded-xl flex-1 text-center text-sm flex items-center justify-center gap-1">
                 <i data-lucide="arrow-up-right" class="w-4 h-4"></i> Retirer
             </a>
@@ -57,7 +56,6 @@
         </div>
         
         <div id="activityList" class="flex flex-col gap-3">
-            <!-- Les activités seront chargées par JS ici -->
             <div class="bg-secondary p-5 rounded-2xl border border-[#143D33] text-center">
                 <div class="bg-[#143D33] w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-gray-400">
                     <i data-lucide="loader-2" class="w-6 h-6 animate-spin"></i>
@@ -82,7 +80,35 @@
             const fullName = user.user_metadata?.full_name || "Membre";
             document.getElementById("userName").textContent = fullName;
 
-            // 2. Charger les 3 dernières demandes de dépôt pour les afficher dans les activités
+            // 2. CALCUL DU SOLDE RÉEL
+            // On demande à Supabase toutes les transactions "completed" de cet utilisateur
+            const { data: transactions, error: txError } = await window.supabaseClient
+                .from('ledger_transactions')
+                .select('amount, transaction_type')
+                .eq('status', 'completed');
+
+            const walletBalanceElement = document.getElementById("walletBalance");
+
+            if (txError) {
+                console.error(txError);
+                walletBalanceElement.textContent = "Erreur";
+            } else {
+                // On additionne les montants (dépôts en positif, retraits en négatif si on veut, mais ici on a que des dépôts)
+                let totalBalance = 0;
+                if (transactions && transactions.length > 0) {
+                    transactions.forEach(tx => {
+                        if (tx.transaction_type === 'deposit' || tx.transaction_type === 'profit') {
+                            totalBalance += Number(tx.amount);
+                        } else if (tx.transaction_type === 'withdrawal') {
+                            totalBalance -= Number(tx.amount);
+                        }
+                    });
+                }
+                // Afficher le solde formaté
+                walletBalanceElement.textContent = `${totalBalance.toLocaleString('fr-FR')} FCFA`;
+            }
+
+            // 3. Charger les 3 dernières demandes de dépôt pour les activités
             const { data: deposits, error: dbError } = await window.supabaseClient
                 .from('deposit_requests')
                 .select('*')
@@ -90,7 +116,7 @@
                 .limit(3);
 
             const activityList = document.getElementById("activityList");
-            activityList.innerHTML = ""; // Vider le loader
+            activityList.innerHTML = "";
 
             if (dbError || !deposits || deposits.length === 0) {
                 activityList.innerHTML = `
@@ -131,7 +157,7 @@
                     activityList.appendChild(item);
                 });
             }
-            lucide.createIcons(); // Recharger les icônes pour les nouveaux éléments
+            lucide.createIcons();
         });
 
         // Déconnexion
