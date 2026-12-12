@@ -21,10 +21,17 @@
 
     <!-- En-tête -->
     <div class="flex justify-between items-center mb-8">
-        <div>
-            <p class="text-gray-400 text-sm">Bonjour,</p>
-            <h1 id="userName" class="text-xl font-bold">Membre INVEST+</h1>
-        </div>
+        <!-- Lien vers le profil ajouté ici -->
+        <a href="profile.html" class="flex items-center gap-3 hover:opacity-80 transition-opacity">
+            <div id="userAvatar" class="w-10 h-10 bg-emerald rounded-full flex items-center justify-center text-[#071A16] font-bold text-sm">
+                ?
+            </div>
+            <div>
+                <p class="text-gray-400 text-xs">Bonjour,</p>
+                <h1 id="userName" class="text-base font-bold">Membre INVEST+</h1>
+            </div>
+        </a>
+        
         <button id="logoutBtn" class="bg-[#143D33] p-2.5 rounded-full text-gray-400 hover:text-white">
             <i data-lucide="log-out" class="w-5 h-5"></i>
         </button>
@@ -35,7 +42,6 @@
         <div class="absolute -top-10 -right-10 w-32 h-32 bg-emerald opacity-10 blur-3xl rounded-full"></div>
         
         <p class="text-gray-400 text-sm mb-1">Solde disponible</p>
-        <!-- ID ajouté ici pour le mettre à jour en JS -->
         <h2 id="walletBalance" class="text-3xl font-bold mb-4">Chargement...</h2>
         
         <div class="flex gap-3 mt-6 relative z-10">
@@ -69,7 +75,6 @@
         lucide.createIcons();
 
         document.addEventListener("DOMContentLoaded", async () => {
-            // 1. Vérification de la session
             const { data: { session }, error } = await window.supabaseClient.auth.getSession();
             if (!session) {
                 window.location.href = "index.html";
@@ -80,8 +85,11 @@
             const fullName = user.user_metadata?.full_name || "Membre";
             document.getElementById("userName").textContent = fullName;
 
-            // 2. CALCUL DU SOLDE RÉEL
-            // On demande à Supabase toutes les transactions "completed" de cet utilisateur
+            // Mettre les initiales dans l'avatar
+            const initials = fullName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+            document.getElementById("userAvatar").textContent = initials;
+
+            // Solde
             const { data: transactions, error: txError } = await window.supabaseClient
                 .from('ledger_transactions')
                 .select('amount, transaction_type')
@@ -93,7 +101,6 @@
                 console.error(txError);
                 walletBalanceElement.textContent = "Erreur";
             } else {
-                // On additionne les montants (dépôts en positif, retraits en négatif si on veut, mais ici on a que des dépôts)
                 let totalBalance = 0;
                 if (transactions && transactions.length > 0) {
                     transactions.forEach(tx => {
@@ -104,11 +111,10 @@
                         }
                     });
                 }
-                // Afficher le solde formaté
                 walletBalanceElement.textContent = `${totalBalance.toLocaleString('fr-FR')} FCFA`;
             }
 
-            // 3. Charger les 3 dernières demandes de dépôt pour les activités
+            // Activités
             const { data: deposits, error: dbError } = await window.supabaseClient
                 .from('deposit_requests')
                 .select('*')
@@ -160,7 +166,6 @@
             lucide.createIcons();
         });
 
-        // Déconnexion
         document.getElementById("logoutBtn").addEventListener("click", async () => {
             await window.supabaseClient.auth.signOut();
             window.location.href = "index.html";
