@@ -91,7 +91,6 @@
             </div>
         </div>
 
-        <!-- Section Conversions -->
         <div id="conversionSection" class="hidden flex-col gap-3"></div>
     </div>
 
@@ -187,10 +186,26 @@
         }
 
         window.approveDeposit = async (id, userId, amount) => {
-            if (!confirm("Approuver ce dépôt ?")) return;
+            if (!confirm("Approuver ce dépôt ? Le montant sera investi automatiquement.")) return;
+            
+            // 1. Mettre à jour le statut
             await window.supabaseClient.from('deposit_requests').update({ status: 'approved' }).eq('id', id);
-            await window.supabaseClient.from('ledger_transactions').insert([{ user_id: userId, transaction_type: 'deposit', amount: amount, status: 'completed', reference_id: id, description: 'Dépôt validé' }]);
-            await createNotification(userId, "Dépôt validé", `Votre dépôt de ${amount.toLocaleString('fr-FR')} F a été approuvé.`, "deposit");
+            
+            // 2. Créditer le solde réel (journal comptable)
+            await window.supabaseClient.from('ledger_transactions').insert([{ 
+                user_id: userId, transaction_type: 'deposit', amount: amount, status: 'completed', description: 'Dépôt validé' 
+            }]);
+            
+            // 3. Créer l'investissement automatiquement (10% de rendement mensuel)
+            await window.supabaseClient.from('investments').insert([{
+                user_id: userId,
+                amount: amount,
+                monthly_return_rate: 0.10
+            }]);
+            
+            // 4. Notifier l'utilisateur
+            await createNotification(userId, "Dépôt validé", `Votre dépôt de ${amount.toLocaleString('fr-FR')} F a été validé. Votre investissement est actif !`, "deposit");
+            
             await loadDeposits();
         };
 
@@ -311,20 +326,15 @@
         window.approveConversion = async (id, userId, fcfaAmount, tokensAmount) => {
             if (!confirm("Créditer " + fcfaAmount + " FCFA au membre ?")) return;
 
-            // 1. Mettre à jour le statut de la demande
             await window.supabaseClient.from('conversion_requests').update({ status: 'approved' }).eq('id', id);
-
-            // 2. Créditer le vrai solde (ledger)
             await window.supabaseClient.from('ledger_transactions').insert([{
                 user_id: userId, transaction_type: 'profit', amount: fcfaAmount, status: 'completed', description: 'Conversion de jetons gagnés'
             }]);
 
-            // 3. Retirer les jetons utilisés
             const { data: profile } = await window.supabaseClient.from('profiles').select('paper_balance').eq('id', userId).single();
             const newPaperBalance = (profile.paper_balance || 0) - tokensAmount;
             await window.supabaseClient.from('profiles').update({ paper_balance: newPaperBalance }).eq('id', userId);
 
-            // 4. Notifier le membre
             await createNotification(userId, "Conversion approuvée", `Vos ${tokensAmount} jetons ont été convertis en ${fcfaAmount} FCFA.`, "system");
 
             alert("Crédit effectué !");
