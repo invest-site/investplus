@@ -13,7 +13,6 @@
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
         body { font-family: 'Inter', sans-serif; background-color: #0B1220; color: #FFFFFF; margin: 0; padding: 0; -webkit-user-select: none; user-select: none; overflow-x: hidden; }
-        
         .bg-panel { background-color: #131C2E; }
         .bg-panel-dark { background-color: #0D1424; }
         .text-profit { color: #00C853; }
@@ -67,8 +66,8 @@
             </div>
         </div>
         <div class="text-right">
-            <p class="text-[10px] text-gray-400">Solde Réel</p>
-            <p id="realBalanceDisplay" class="text-profit font-bold text-lg leading-tight">...</p>
+            <p class="text-[10px] text-gray-400">Solde Principal</p>
+            <p id="mainBalanceDisplay" class="text-profit font-bold text-lg leading-tight">...</p>
         </div>
     </div>
 
@@ -134,7 +133,7 @@
 
         <!-- Info -->
         <div class="bg-panel p-4 rounded-xl border border-[#1F2A3F] mb-6 text-center">
-            <p class="text-xs text-gray-400">Les mises et les gains sont directement débités et crédités sur votre solde réel.</p>
+            <p class="text-xs text-gray-400">Les mises et les gains sont directement débités et crédités sur votre solde principal.</p>
         </div>
     </div>
 
@@ -166,10 +165,10 @@
             if (!session) { window.location.href = "login.html"; return; }
             currentSession = session;
 
-            // 1. Charger le solde AVANT d'afficher quoi que ce soit
+            // 1. Charger le solde principal
             await loadBalance();
             
-            // 2. Charger les paris existants
+            // 2. Charger les paris
             await loadActiveBetsFromDB(); 
             
             // 3. Démarrer l'interface
@@ -204,11 +203,24 @@
                     if (tx.transaction_type === 'withdrawal') realBalance -= Number(tx.amount);
                 });
             }
-            document.getElementById("realBalanceDisplay").textContent = `${realBalance.toLocaleString('fr-FR')} FCFA`;
+            document.getElementById("mainBalanceDisplay").textContent = `${realBalance.toLocaleString('fr-FR')} FCFA`;
+        }
+
+        async function updateBalance(amount, description) {
+            realBalance += amount;
+            document.getElementById("mainBalanceDisplay").textContent = `${realBalance.toLocaleString('fr-FR')} FCFA`;
+
+            await window.supabaseClient.from('ledger_transactions').insert([{
+                user_id: currentSession.user.id, 
+                transaction_type: amount > 0 ? 'profit' : 'withdrawal', 
+                amount: Math.abs(amount), 
+                status: 'completed', 
+                description: description
+            }]);
         }
 
         async function loadActiveBetsFromDB() {
-            const { data: dbBets, error } = await window.supabaseClient
+            const { data: dbBets } = await window.supabaseClient
                 .from('active_trades')
                 .select('*')
                 .eq('status', 'active')
@@ -246,19 +258,12 @@
             const status = isWinner ? 'won' : 'lost';
             
             await window.supabaseClient.from('active_trades').update({
-                status: status,
-                exit_price: finalPrice,
-                resolved_at: new Date()
+                status: status, exit_price: finalPrice, resolved_at: new Date()
             }).eq('id', bet.id);
 
             if (isWinner) {
                 const gain = Math.floor(bet.amount * 1.86);
-                realBalance += gain;
-                document.getElementById("realBalanceDisplay").textContent = `${realBalance.toLocaleString('fr-FR')} FCFA`;
-                
-                await window.supabaseClient.from('ledger_transactions').insert([{
-                    user_id: currentSession.user.id, transaction_type: 'profit', amount: gain, status: 'completed', description: 'Gain trading'
-                }]);
+                await updateBalance(gain, 'Gain trading');
             }
         }
 
@@ -429,13 +434,8 @@
             if (betAmount < 100) { alert("Mise minimum : 100 FCFA."); return; }
             if (betAmount > 100000) { alert("Mise maximum : 100 000 FCFA."); return; }
 
-            // Déduire du solde tout de suite
-            realBalance -= betAmount;
-            document.getElementById("realBalanceDisplay").textContent = `${realBalance.toLocaleString('fr-FR')} FCFA`;
-            
-            await window.supabaseClient.from('ledger_transactions').insert([{
-                user_id: currentSession.user.id, transaction_type: 'withdrawal', amount: betAmount, status: 'completed', description: 'Mise trading'
-            }]);
+            // Déduire du solde principal
+            await updateBalance(-betAmount, 'Mise trading');
 
             const { data: insertedBet, error } = await window.supabaseClient.from('active_trades').insert([{
                 user_id: currentSession.user.id,
@@ -517,20 +517,12 @@
             const status = isWinner ? 'won' : 'lost';
             
             await window.supabaseClient.from('active_trades').update({
-                status: status,
-                exit_price: finalPrice,
-                resolved_at: new Date()
+                status: status, exit_price: finalPrice, resolved_at: new Date()
             }).eq('id', bet.id);
 
             if (isWinner) {
                 const gain = Math.floor(bet.amount * 1.86);
-                
-                realBalance += gain;
-                document.getElementById("realBalanceDisplay").textContent = `${realBalance.toLocaleString('fr-FR')} FCFA`;
-                
-                await window.supabaseClient.from('ledger_transactions').insert([{
-                    user_id: currentSession.user.id, transaction_type: 'profit', amount: gain, status: 'completed', description: 'Gain trading'
-                }]);
+                await updateBalance(gain, 'Gain trading');
 
                 const toast = document.createElement("div");
                 toast.className = "fixed top-20 left-1/2 transform -translate-x-1/2 bg-profit text-white px-4 py-2 rounded-lg z-50 shadow-lg font-bold text-sm";
