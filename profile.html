@@ -48,6 +48,7 @@
         <p id="profileEmail" class="text-sm text-gray-400">...</p>
     </div>
 
+    <!-- Infos personnelles -->
     <div class="bg-secondary rounded-2xl border border-[#143D33] p-4 mb-6">
         <h3 class="text-sm font-semibold mb-3 text-gray-400 uppercase tracking-wider">Informations personnelles</h3>
         
@@ -71,6 +72,7 @@
         </div>
     </div>
 
+    <!-- Parrainage -->
     <div class="bg-secondary rounded-2xl border border-[#143D33] p-4 mb-6 relative overflow-hidden">
         <div class="absolute -top-10 -right-10 w-32 h-32 bg-emerald opacity-10 blur-3xl rounded-full"></div>
         
@@ -78,7 +80,7 @@
             <i data-lucide="users" class="w-4 h-4"></i> Parrainage
         </h3>
         
-        <p class="text-xs text-gray-400 mb-3">Partagez votre code avec vos amis.</p>
+        <p class="text-xs text-gray-400 mb-3">Partagez votre code avec vos amis et gagnez 500 F pour chaque premier dépôt validé.</p>
         
         <div class="bg-[#071A16] p-4 rounded-xl border border-[#143D33] mb-3 text-center">
             <p class="text-xs text-gray-400 mb-1">Votre code unique</p>
@@ -92,18 +94,12 @@
             </button>
         </div>
 
-        <!-- Gains de parrainage -->
-        <div class="bg-[#071A16] p-4 rounded-xl border border-[#143D33]">
-            <div class="flex justify-between items-center">
-                <div>
-                    <p class="text-xs text-gray-400">Gains de parrainage</p>
-                    <p id="referralEarnings" class="text-xl font-bold text-emerald mt-1">0 FCFA</p>
-                </div>
-                <div class="bg-emerald/20 p-2 rounded-lg">
-                    <i data-lucide="gift" class="w-6 h-6 text-emerald"></i>
-                </div>
-            </div>
-            <p class="text-[10px] text-gray-500 mt-2">Bonus unique versé à votre premier dépôt validé</p>
+        <!-- Message explicatif -->
+        <div class="bg-emerald/10 border border-emerald/20 p-3 rounded-xl flex gap-2">
+            <i data-lucide="info" class="w-4 h-4 text-emerald flex-shrink-0 mt-0.5"></i>
+            <p class="text-[10px] text-emerald/90 leading-relaxed">
+                Vos gains de parrainage sont <strong>automatiquement ajoutés à votre solde principal</strong> dans le tableau de bord.
+            </p>
         </div>
     </div>
 
@@ -164,17 +160,6 @@
                 .eq('referred_by', user.id);
             
             document.getElementById("profileReferrals").textContent = count || 0;
-
-            // Calculer les gains de parrainage
-            const { data: bonuses } = await window.supabaseClient
-                .from('referral_bonuses')
-                .select('amount');
-            
-            let totalEarnings = 0;
-            if (bonuses) {
-                bonuses.forEach(b => totalEarnings += Number(b.amount));
-            }
-            document.getElementById("referralEarnings").textContent = `${totalEarnings.toLocaleString('fr-FR')} FCFA`;
 
             const initials = fullName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
             document.getElementById("userInitials").textContent = initials;
